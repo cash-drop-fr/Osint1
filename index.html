@@ -1,0 +1,2243 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>VIGIE · Console OSINT — recherche d'informations publiques</title>
+<meta name="description" content="VIGIE — console OSINT centralisée en un seul fichier. Identité, pseudos (moteur Sherlock), téléphone, e-mail, annuaires (Pages Jaunes) et croisement multi-sources. Uniquement des informations publiques." />
+<meta name="theme-color" content="#05070c" />
+<meta name="color-scheme" content="dark" />
+<script>(function(){try{if(localStorage.getItem('vigie.gate')==='1'){document.documentElement.className+=' gate-ok';}}catch(e){}})();</script>
+<style>
+/* ============================================================
+   VIGIE — design system (100% embarqué, aucune ressource distante)
+   ============================================================ */
+:root{
+  --bg:#05070c; --bg2:#070b13;
+  --panel:#0a0f18; --panel2:#0d1421; --panel3:#111a2a;
+  --line:#182133; --line2:#23314c;
+  --tx:#e8effc; --tx2:#b6c5dc; --tx3:#8497b3; --tx4:#6b7d97;
+  --cy:#00e0ff; --vi:#7c5cff; --gr:#3ddc97; --am:#ffb020; --rd:#ff4d6a;
+  --grad:linear-gradient(100deg,#00e0ff 0%,#4aa8ff 45%,#7c5cff 100%);
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:"Inter","Segoe UI",Roboto,-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  --r:14px; --r2:9px;
+  --sh:0 24px 60px rgba(0,0,0,.55);
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--tx);font-family:var(--sans);
+  font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+::selection{background:rgba(0,224,255,.28)}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3,h4,p{margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px;border-radius:4px}
+
+/* --- background FX : grille + halo + grain ------------------- */
+.fx{position:fixed;inset:0;pointer-events:none;z-index:0}
+.fx::before{
+  content:"";position:absolute;inset:-2px;
+  background-image:linear-gradient(rgba(120,160,220,.055) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(120,160,220,.055) 1px,transparent 1px);
+  background-size:56px 56px;
+  mask-image:radial-gradient(120% 90% at 50% 0%,#000 20%,transparent 85%);
+}
+.fx::after{
+  content:"";position:absolute;inset:0;
+  background:
+    radial-gradient(760px 460px at 8% -8%,rgba(0,224,255,.16),transparent 62%),
+    radial-gradient(900px 560px at 96% 4%,rgba(124,92,255,.16),transparent 64%),
+    radial-gradient(700px 500px at 50% 110%,rgba(0,224,255,.07),transparent 70%);
+}
+.grain{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.32;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");}
+
+/* --- typo helpers -------------------------------------------- */
+.mono{font-family:var(--mono)}
+.tag{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--cy)}
+.tag--vi{color:var(--vi)}
+.tag--mut{color:var(--tx3)}
+.grad-txt{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;color:var(--tx3)}
+
+/* --- top bar -------------------------------------------------- */
+.top{
+  position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:16px;
+  padding:0 18px;height:62px;
+  background:linear-gradient(180deg,rgba(6,9,16,.94),rgba(6,9,16,.72));
+  backdrop-filter:blur(16px) saturate(140%);
+  border-bottom:1px solid var(--line);
+}
+.top__l{display:flex;align-items:center;gap:14px;min-width:0}
+.top__r{display:flex;align-items:center;gap:8px;margin-left:auto}
+.brand{display:flex;align-items:center;gap:10px}
+.mark{width:30px;height:30px;flex:none;filter:drop-shadow(0 0 10px rgba(0,224,255,.35))}
+.brand__txt{display:flex;flex-direction:column;line-height:1}
+.brand__txt b{font-size:16px;letter-spacing:.16em;font-weight:800}
+.brand__txt i{font-family:var(--mono);font-style:normal;font-size:9px;letter-spacing:.24em;color:var(--tx3);margin-top:3px}
+.pill{
+  display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:999px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.03);
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--tx2);
+  white-space:nowrap;
+}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:var(--tx3);box-shadow:0 0 0 3px rgba(255,255,255,.05)}
+.pill--ok{border-color:rgba(61,220,151,.35);color:#9ff0cd;background:rgba(61,220,151,.08)}
+.pill--ok .dot{background:var(--gr);box-shadow:0 0 8px var(--gr)}
+.pill--warn{border-color:rgba(255,176,32,.35);color:#ffd489;background:rgba(255,176,32,.08)}
+.pill--warn .dot{background:var(--am);box-shadow:0 0 8px var(--am)}
+.pill--cy{border-color:rgba(0,224,255,.32);color:#96eeff;background:rgba(0,224,255,.07)}
+.pill--cy .dot{background:var(--cy);box-shadow:0 0 8px var(--cy)}
+
+/* --- buttons -------------------------------------------------- */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:10px 16px;border-radius:10px;border:1px solid var(--line2);
+  background:rgba(255,255,255,.035);color:var(--tx2);cursor:pointer;
+  font-size:13px;font-weight:600;letter-spacing:.01em;
+  transition:.18s cubic-bezier(.4,0,.2,1);white-space:nowrap;
+}
+.btn:hover{border-color:#33456a;color:var(--tx);background:rgba(255,255,255,.07);transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn:disabled{opacity:.4;pointer-events:none}
+.btn--sm{padding:7px 12px;font-size:12px;border-radius:8px}
+.btn--primary{background:var(--grad);border-color:transparent;color:#04070d;font-weight:800;box-shadow:0 8px 26px rgba(0,150,255,.24)}
+.btn--primary:hover{background:var(--grad);color:#04070d;filter:brightness(1.08);box-shadow:0 12px 32px rgba(0,150,255,.34)}
+.btn--danger:hover{border-color:rgba(255,77,106,.5);color:#ffb3c0;background:rgba(255,77,106,.1)}
+.btn svg{width:15px;height:15px;flex:none}
+
+/* --- shell grid ---------------------------------------------- */
+.shell{
+  position:relative;z-index:2;display:grid;gap:16px;padding:16px 18px 40px;
+  grid-template-columns:74px minmax(0,1fr) 316px;
+  max-width:1640px;margin:0 auto;align-items:start;
+}
+.rail{
+  position:sticky;top:78px;display:flex;flex-direction:column;gap:6px;
+  padding:8px 0;border-radius:var(--r);border:1px solid var(--line);
+  background:linear-gradient(180deg,var(--panel),rgba(10,15,24,.55));
+}
+.rail__b{
+  position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;
+  padding:11px 4px 9px;border:0;background:transparent;color:var(--tx3);cursor:pointer;border-radius:10px;
+  transition:.16s;
+}
+.rail__b svg{width:19px;height:19px}
+.rail__b span{font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;text-transform:uppercase}
+.rail__b:hover{color:var(--tx);background:rgba(255,255,255,.05)}
+.rail__b.on{color:var(--cy);background:linear-gradient(90deg,rgba(0,224,255,.14),rgba(0,224,255,.02))}
+.rail__b.on::before{content:"";position:absolute;left:-8px;top:14%;height:72%;width:2px;border-radius:2px;background:var(--grad);box-shadow:0 0 10px var(--cy)}
+.rail__sep{height:1px;background:var(--line);margin:6px 12px}
+.main{min-width:0;display:flex;flex-direction:column;gap:16px}
+
+/* --- panels --------------------------------------------------- */
+.panel{
+  border:1px solid transparent;border-radius:var(--r);
+  background:
+    linear-gradient(var(--panel),var(--panel)) padding-box,
+    linear-gradient(150deg,rgba(0,224,255,.34),rgba(124,92,255,.14) 42%,rgba(255,255,255,.05) 80%) border-box;
+  box-shadow:var(--sh);
+}
+.panel--flat{background:var(--panel);border:1px solid var(--line);box-shadow:none}
+.panel__h{
+  display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);
+}
+.panel__h h2{font-size:15px;font-weight:700;letter-spacing:-.01em}
+.panel__h .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+/* --- console (recherche) -------------------------------------- */
+.console{padding:20px 22px 18px;position:relative;overflow:hidden}
+.console::after{
+  content:"";position:absolute;right:-90px;top:-120px;width:340px;height:340px;border-radius:50%;
+  background:radial-gradient(circle,rgba(124,92,255,.22),transparent 66%);pointer-events:none;
+}
+.console__head{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 18px;margin-bottom:16px}
+.console__head h2{font-size:clamp(19px,2.2vw,26px);font-weight:800;letter-spacing:-.025em;line-height:1.15}
+.console__head p{color:var(--tx3);font-size:12.5px;max-width:62ch;margin-top:5px}
+.brk{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--cy);border:1px solid rgba(0,224,255,.3);background:rgba(0,224,255,.07);padding:4px 9px;border-radius:6px}
+
+.fields{display:grid;gap:12px;grid-template-columns:repeat(12,1fr);position:relative;z-index:1}
+.f{grid-column:span 4;display:flex;flex-direction:column;gap:6px;min-width:0}
+.f--6{grid-column:span 6}.f--12{grid-column:span 12}.f--3{grid-column:span 3}
+.f--8{grid-column:span 8}
+.f label{font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--tx3);display:flex;gap:6px;align-items:center}
+.f label i{font-style:normal;color:var(--rd)}
+.f input,.f select,.f textarea{
+  width:100%;padding:11px 13px;border-radius:var(--r2);border:1px solid var(--line2);
+  background:#070b12;color:var(--tx);font-family:var(--mono);font-size:13.5px;letter-spacing:.01em;
+  transition:.16s;box-shadow:inset 0 1px 0 rgba(255,255,255,.03);
+}
+.f input::placeholder{color:var(--tx4)}
+.f input:focus,.f select:focus{outline:none;border-color:rgba(0,224,255,.55);box-shadow:0 0 0 3px rgba(0,224,255,.13)}
+.f input:invalid{box-shadow:none}
+.f--wide{grid-column:span 8}
+.hint{font-family:var(--mono);font-size:10px;color:var(--tx4);letter-spacing:.06em}
+.cmd__bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px;position:relative;z-index:1}
+.cmd__bar .hint{margin-left:auto}
+
+.queue{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.queue:empty{display:none}
+.qitem{
+  display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;
+  border:1px dashed var(--line2);background:rgba(255,255,255,.02);
+  font-family:var(--mono);font-size:12px;color:var(--tx2);
+}
+.qitem b{color:var(--cy);font-weight:600}
+.qitem .x{margin-left:auto;border:0;background:transparent;color:var(--tx3);cursor:pointer;font-size:15px;line-height:1}
+.qitem .x:hover{color:var(--rd)}
+
+/* --- results -------------------------------------------------- */
+.rhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:13px 18px;border-bottom:1px solid var(--line)}
+.stat{display:flex;flex-direction:column;gap:2px;min-width:78px}
+.stat b{font-family:var(--mono);font-size:17px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat span{font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--tx4)}
+.stat b.cy{color:var(--cy)}.stat b.gr{color:var(--gr)}.stat b.am{color:var(--am)}
+.rtools{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.filter{padding:8px 11px;border-radius:8px;border:1px solid var(--line2);background:#070b12;font-family:var(--mono);font-size:12px;min-width:170px}
+.filter:focus{outline:none;border-color:rgba(0,224,255,.5)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:11px 18px;border-bottom:1px solid var(--line)}
+.chip{
+  padding:5px 11px;border-radius:999px;border:1px solid var(--line2);background:transparent;
+  font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--tx3);cursor:pointer;transition:.15s;
+}
+.chip:hover{color:var(--tx);border-color:#33456a}
+.chip.on{color:#04070d;background:var(--grad);border-color:transparent;font-weight:700}
+
+.prog{height:2px;background:rgba(255,255,255,.06);overflow:hidden;position:relative}
+.prog i{position:absolute;inset:0 100% 0 0;background:var(--grad);transition:right .25s ease;box-shadow:0 0 12px var(--cy)}
+.prog::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);transform:translateX(-100%);animation:sweep 1.4s linear infinite}
+.prog.done::after{display:none}
+@keyframes sweep{to{transform:translateX(100%)}}
+
+.grp{border-bottom:1px solid var(--line)}
+.grp:last-child{border-bottom:0}
+.grp__h{
+  position:sticky;top:62px;z-index:5;display:flex;align-items:center;gap:11px;
+  padding:11px 18px;background:rgba(10,15,24,.92);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);
+}
+.grp__h svg{width:16px;height:16px;color:var(--cy);flex:none}
+.grp__h h3{font-size:13px;font-weight:700;letter-spacing:.02em}
+.grp__n{font-family:var(--mono);font-size:10px;color:var(--tx3);border:1px solid var(--line2);padding:2px 7px;border-radius:5px}
+.grp__meter{flex:1;max-width:190px;height:4px;border-radius:3px;background:rgba(255,255,255,.07);overflow:hidden}
+.grp__meter i{display:block;height:100%;background:var(--grad);border-radius:3px;transition:width .5s}
+.grp__t{margin-left:auto;border:0;background:transparent;color:var(--tx3);font-family:var(--mono);font-size:10px;letter-spacing:.1em;cursor:pointer;text-transform:uppercase}
+.grp__t:hover{color:var(--cy)}
+.grp__rows{display:block}
+.grp.min .grp__rows{display:none}
+.grp.min .grp__meter{opacity:.35}
+
+.row{
+  display:grid;grid-template-columns:16px minmax(140px,1.05fr) minmax(180px,1.5fr) minmax(120px,.95fr) 106px 30px;
+  gap:12px;align-items:center;padding:9px 18px;border-bottom:1px solid rgba(24,33,51,.6);
+  font-size:13px;transition:.14s;position:relative;
+}
+.row:last-child{border-bottom:0}
+.row:hover{background:rgba(0,224,255,.045)}
+.row:hover::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--grad)}
+.row__st{width:8px;height:8px;border-radius:50%;background:var(--tx4);box-shadow:0 0 0 3px rgba(255,255,255,.04)}
+.row[data-st="ok"] .row__st{background:var(--gr);box-shadow:0 0 8px rgba(61,220,151,.7)}
+.row[data-st="none"] .row__st{background:#39455c}
+.row[data-st="blocked"] .row__st{background:var(--am);box-shadow:0 0 8px rgba(255,176,32,.6)}
+.row[data-st="warn"] .row__st{background:var(--rd);box-shadow:0 0 8px rgba(255,77,106,.6)}
+.row[data-st="info"] .row__st{background:var(--cy);box-shadow:0 0 8px rgba(0,224,255,.6)}
+.row__lb{color:var(--tx2);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row__vl{font-family:var(--mono);font-size:12.5px;color:var(--tx);min-width:0;word-break:break-word}
+.row__vl em{font-style:normal;color:var(--cy)}
+.row__mt{font-family:var(--mono);font-size:11px;color:var(--tx3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row__cf{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);border:1px solid var(--line2);border-radius:5px;padding:3px 6px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.row[data-st="ok"] .row__cf{color:#9ff0cd;border-color:rgba(61,220,151,.32)}
+.row[data-st="blocked"] .row__cf{color:#ffd489;border-color:rgba(255,176,32,.3)}
+.row[data-st="warn"] .row__cf{color:#ffb3c0;border-color:rgba(255,77,106,.32)}
+.row[data-st="info"] .row__cf{color:#96eeff;border-color:rgba(0,224,255,.3)}
+.row__go{display:grid;place-items:center;color:var(--tx4);border-radius:6px}
+.row__go:hover{color:var(--cy);background:rgba(0,224,255,.12)}
+.row__go svg{width:14px;height:14px}
+.row--sub .row__lb{padding-left:14px;font-weight:500;color:var(--tx3)}
+
+/* --- empty state --------------------------------------------- */
+.empty{display:flex;flex-direction:column;align-items:center;gap:14px;padding:56px 24px 64px;text-align:center}
+.empty svg{width:96px;height:96px;opacity:.75}
+.empty h3{font-size:17px;font-weight:700}
+.empty p{color:var(--tx3);font-size:13px;max-width:52ch}
+.starters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:4px}
+.starter{
+  padding:8px 13px;border-radius:999px;border:1px solid var(--line2);background:rgba(255,255,255,.03);
+  font-family:var(--mono);font-size:11.5px;color:var(--tx2);cursor:pointer;transition:.15s;
+}
+.starter:hover{border-color:rgba(0,224,255,.45);color:var(--cy);transform:translateY(-1px)}
+
+/* --- right context rail --------------------------------------- */
+.ctx{position:sticky;top:78px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.blk{padding:16px 17px;border-radius:var(--r);border:1px solid var(--line);background:linear-gradient(180deg,var(--panel),rgba(10,15,24,.5))}
+.blk__t{display:flex;align-items:center;gap:8px;margin-bottom:13px}
+.blk__t h4{font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--tx3);font-weight:600}
+.blk__t .sp{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--cy)}
+.gauge{display:flex;align-items:center;gap:15px}
+.gauge svg{width:96px;height:64px;flex:none}
+.gauge__v{font-family:var(--mono);font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.gauge__v small{font-size:13px;color:var(--tx3)}
+.gauge__l{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--tx4);margin-top:6px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed rgba(35,49,76,.7);font-size:12.5px}
+.kv:last-child{border-bottom:0}
+.kv span{color:var(--tx3)}
+.kv b{font-family:var(--mono);font-weight:600;font-variant-numeric:tabular-nums}
+.mini{display:flex;flex-direction:column;gap:9px}
+.mini a{display:flex;gap:9px;align-items:center;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.02);transition:.15s}
+.mini a:hover{border-color:rgba(0,224,255,.4);background:rgba(0,224,255,.06)}
+.mini a div{min-width:0}
+.mini a b{display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini a span{display:block;font-family:var(--mono);font-size:10px;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini a svg{width:13px;height:13px;margin-left:auto;color:var(--tx4);flex:none}
+.note{font-size:11.5px;line-height:1.6;color:var(--tx3);display:flex;gap:9px}
+.note svg{width:15px;height:15px;flex:none;color:var(--cy);margin-top:1px}
+
+/* --- sources / history views ---------------------------------- */
+.view{display:none;flex-direction:column;gap:16px}
+.view.on{display:flex}
+.searchbar{display:flex;gap:10px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.searchbar input{flex:1;min-width:180px;padding:10px 13px;border-radius:9px;border:1px solid var(--line2);background:#070b12;font-family:var(--mono);font-size:13px}
+.searchbar input:focus{outline:none;border-color:rgba(0,224,255,.5)}
+.repo{
+  display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr) 118px 108px;gap:14px;align-items:center;
+  padding:12px 18px;border-bottom:1px solid rgba(24,33,51,.65);transition:.14s;
+}
+.repo:hover{background:rgba(124,92,255,.05)}
+.repo:last-child{border-bottom:0}
+.repo__n{display:flex;align-items:center;gap:9px;min-width:0}
+.repo__n b{font-family:var(--mono);font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.repo__n i{font-style:normal;font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:var(--tx4);border:1px solid var(--line);padding:2px 6px;border-radius:4px;flex:none}
+.repo__d{font-size:12.5px;color:var(--tx3);min-width:0}
+.repo__c{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--vi)}
+.repo__a{display:flex;gap:6px;justify-content:flex-end}
+.hist{display:flex;flex-direction:column}
+.hrow{display:grid;grid-template-columns:118px 104px minmax(0,1fr) 92px 78px;gap:12px;align-items:center;padding:11px 18px;border-bottom:1px solid rgba(24,33,51,.65);font-size:13px}
+.hrow:hover{background:rgba(0,224,255,.04)}
+.hrow:last-child{border-bottom:0}
+.hrow .t{font-family:var(--mono);font-size:11.5px;color:var(--tx4)}
+.hrow .m{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--cy);border:1px solid rgba(0,224,255,.28);background:rgba(0,224,255,.07);padding:3px 7px;border-radius:5px;text-align:center}
+.hrow .q{font-family:var(--mono);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrow .c{font-family:var(--mono);font-size:11.5px;color:var(--tx3);text-align:right;font-variant-numeric:tabular-nums}
+
+/* --- cross matrix --------------------------------------------- */
+.xwrap{overflow-x:auto}
+.xtab{width:100%;border-collapse:collapse;font-size:12.5px;min-width:620px}
+.xtab th,.xtab td{border-bottom:1px solid rgba(24,33,51,.7);padding:9px 12px;text-align:left}
+.xtab thead th{position:sticky;top:0;background:var(--panel2);font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--tx3);font-weight:600;z-index:2}
+.xtab tbody tr:hover{background:rgba(0,224,255,.05)}
+.xtab td.id{font-family:var(--mono);font-size:12.5px;color:var(--tx)}
+.xtab td.id b{color:var(--cy);font-weight:600}
+.cell{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:24px;border-radius:5px;font-family:var(--mono);font-size:11px;font-weight:700}
+.cell.h0{background:rgba(255,255,255,.04);color:var(--tx4)}
+.cell.h1{background:rgba(0,224,255,.14);color:#7fe6ff}
+.cell.h2{background:rgba(0,224,255,.3);color:#c4f5ff}
+.cell.h3{background:linear-gradient(100deg,rgba(0,224,255,.6),rgba(124,92,255,.6));color:#04070d}
+.xgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.ovl{display:flex;flex-direction:column;gap:8px}
+.ovl__i{padding:11px 13px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.02)}
+.ovl__i b{font-family:var(--mono);font-size:12.5px;color:var(--cy)}
+.ovl__i p{font-size:11.5px;color:var(--tx3);margin-top:3px}
+.ovl__i .bar{height:3px;border-radius:2px;background:rgba(255,255,255,.07);margin-top:8px;overflow:hidden}
+.ovl__i .bar i{display:block;height:100%;background:var(--grad)}
+
+/* --- gate (avis d'utilisation) --------------------------------- */
+.gate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:22px;
+  background:rgba(3,5,9,.82);backdrop-filter:blur(14px);}
+.gate-ok .gate{display:none}
+.gate__p{
+  width:min(720px,100%);max-height:92vh;overflow:auto;padding:32px 34px 28px;border-radius:18px;
+  border:1px solid transparent;
+  background:
+    linear-gradient(#080d15,#080d15) padding-box,
+    linear-gradient(150deg,rgba(0,224,255,.55),rgba(124,92,255,.3) 45%,rgba(255,255,255,.06)) border-box;
+  box-shadow:0 40px 100px rgba(0,0,0,.7),0 0 60px rgba(0,224,255,.09);
+  animation:pop .4s cubic-bezier(.2,.9,.3,1.2);
+}
+@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.97)}}
+.gate__p h1{font-size:clamp(22px,3.4vw,32px);font-weight:800;letter-spacing:-.03em;line-height:1.14;margin:14px 0 12px}
+.gate__p>p{color:var(--tx2);font-size:13.5px;line-height:1.65}
+.glist{list-style:none;padding:0;margin:18px 0;display:grid;gap:9px}
+.glist li{display:flex;gap:11px;align-items:flex-start;font-size:13px;color:var(--tx2);padding:10px 13px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.025)}
+.glist svg{width:16px;height:16px;flex:none;color:var(--cy);margin-top:1px}
+.glist b{color:var(--tx);font-weight:650}
+.chk{display:flex;gap:11px;align-items:flex-start;padding:14px;border-radius:10px;border:1px solid var(--line2);background:rgba(0,224,255,.05);cursor:pointer;font-size:13px;line-height:1.55}
+.chk input{width:18px;height:18px;flex:none;accent-color:#00e0ff;margin-top:1px;cursor:pointer}
+.gate__a{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.gate__a .btn{flex:1;min-width:190px;padding:13px 18px}
+.gate__f{margin-top:14px;font-family:var(--mono);font-size:10.5px;letter-spacing:.04em;color:var(--tx4);line-height:1.7;border-top:1px solid var(--line);padding-top:12px}
+
+/* --- palette --------------------------------------------------- */
+.pal{position:fixed;inset:0;z-index:90;display:grid;place-items:start center;padding:12vh 18px 18px;background:rgba(3,5,9,.7);backdrop-filter:blur(8px)}
+.pal[hidden]{display:none}
+.pal__p{width:min(560px,100%);border-radius:14px;overflow:hidden;border:1px solid var(--line2);background:var(--panel2);box-shadow:var(--sh);animation:pop .22s ease}
+.pal__p input{width:100%;padding:16px 18px;border:0;border-bottom:1px solid var(--line);background:transparent;font-family:var(--mono);font-size:15px}
+.pal__p input:focus{outline:none}
+.pal__l{max-height:52vh;overflow:auto;padding:7px}
+.pal__i{display:flex;gap:11px;align-items:center;padding:10px 12px;border-radius:9px;cursor:pointer;font-size:13.5px}
+.pal__i svg{width:16px;height:16px;color:var(--cy)}
+.pal__i span{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--tx4)}
+.pal__i.sel,.pal__i:hover{background:rgba(0,224,255,.12);color:#fff}
+
+/* --- toasts ---------------------------------------------------- */
+.toasts{position:fixed;right:18px;bottom:18px;z-index:120;display:flex;flex-direction:column;gap:9px;max-width:340px}
+.toast{
+  display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;
+  border:1px solid var(--line2);background:rgba(10,15,24,.97);box-shadow:var(--sh);font-size:12.5px;
+  animation:tin .28s cubic-bezier(.2,.9,.3,1.2);
+}
+@keyframes tin{from{opacity:0;transform:translateX(24px)}}
+.toast svg{width:15px;height:15px;flex:none;color:var(--cy);margin-top:1px}
+.toast.ok svg{color:var(--gr)}.toast.warn svg{color:var(--am)}.toast.err svg{color:var(--rd)}
+.toast b{display:block;font-size:12.5px;margin-bottom:2px}
+.toast p{color:var(--tx3);font-size:11.5px;line-height:1.5}
+
+/* --- footer ---------------------------------------------------- */
+.foot{position:relative;z-index:2;border-top:1px solid var(--line);padding:22px 18px 34px;margin-top:8px}
+.foot__i{max-width:1640px;margin:0 auto;display:flex;flex-wrap:wrap;gap:14px 26px;align-items:center}
+.foot p{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--tx4);line-height:1.7}
+.foot .sp{margin-left:auto}
+
+/* --- reveal animation ----------------------------------------- */
+.rv{opacity:0;transform:translateY(8px);animation:rv .4s cubic-bezier(.2,.8,.3,1) forwards}
+@keyframes rv{to{opacity:1;transform:none}}
+.grp__rows .row{animation:rv .34s cubic-bezier(.2,.8,.3,1) backwards}
+
+/* --- responsive ------------------------------------------------ */
+@media (max-width:1280px){
+  .shell{grid-template-columns:74px minmax(0,1fr)}
+  .ctx{grid-column:1/-1;position:static;flex-direction:row;flex-wrap:wrap}
+  .ctx>*{flex:1 1 260px}
+}
+@media (max-width:900px){
+  .row{grid-template-columns:16px minmax(110px,1fr) minmax(140px,1.4fr) 74px 26px}
+  .row__mt{display:none}
+  .repo{grid-template-columns:minmax(0,1fr) 96px 96px}
+  .repo__d{display:none}
+  .hrow{grid-template-columns:96px minmax(0,1fr) 74px}
+  .hrow .t,.hrow .c{display:none}
+}
+@media (max-width:760px){
+  .top{padding:0 12px;gap:10px;height:58px}
+  .top__l .pill:not(.pill--ok){display:none}
+  .top__r .btn span{display:none}
+  .shell{grid-template-columns:minmax(0,1fr);padding:12px 12px 32px;gap:12px}
+  .rail{position:sticky;top:58px;z-index:30;flex-direction:row;overflow-x:auto;padding:6px;gap:4px}
+  .rail__b{flex:0 0 auto;padding:8px 12px;flex-direction:row;gap:7px}
+  .rail__b span{font-size:9.5px}
+  .rail__b.on::before{left:0;right:0;top:auto;bottom:-6px;width:auto;height:2px}
+  .rail__sep{display:none}
+  .grp__h{top:58px}
+  .fields{grid-template-columns:repeat(6,1fr)}
+  .f,.f--6,.f--wide,.f--3{grid-column:span 6}
+  .console{padding:16px 15px 15px}
+  .row{grid-template-columns:14px minmax(0,1fr) 26px;gap:9px;padding:10px 15px}
+  .row__vl,.row__cf{grid-column:2/3}
+  .row__lb{grid-column:2/3;white-space:normal}
+  .row__go{grid-row:1/4;grid-column:3/4;align-self:center}
+  .row__st{grid-row:1/4}
+  .ctx{flex-direction:column}
+  .gauge svg{width:86px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+  .prog::after{display:none}
+}
+</style>
+</head>
+<body>
+<div class="fx" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<!-- ================= icônes (SVG embarqué) ================= -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<g id="i-user" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M4.6 20c1.4-3.6 4.2-5.4 7.4-5.4s6 1.8 7.4 5.4"/></g>
+<g id="i-globe" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4"/><path d="M12 3.8c2.2 2.4 3.3 5.2 3.3 8.2s-1.1 5.8-3.3 8.2c-2.2-2.4-3.3-5.2-3.3-8.2S9.8 6.2 12 3.8Z"/></g>
+<g id="i-hash" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 4 7.4 20M16.8 4l-2.2 16M4.4 9h15.2M3.6 15h15.2"/></g>
+<g id="i-phone" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.4 3.6h4l1.5 4-2.2 1.6a12.2 12.2 0 0 0 5.1 5.1L16.4 12l4 1.5v4a2 2 0 0 1-2.2 2A16.6 16.6 0 0 1 4.4 5.8a2 2 0 0 1 2-2.2Z"/></g>
+<g id="i-mail" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.4" width="18" height="13.2" rx="2.2"/><path d="m3.9 6.7 8.1 6 8.1-6"/></g>
+<g id="i-book" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.6h10.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3Z"/><path d="M8 4.6V20"/><path d="M11.4 9.6h4.2M11.4 13.2h4.2"/></g>
+<g id="i-merge" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.4"/><circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="12" r="2.4"/><path d="M8.4 6h3.2a3 3 0 0 1 3 3v.7M8.4 18h3.2a3 3 0 0 0 3-3v-.7"/></g>
+<g id="i-box" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4 20 7.6v8.8L12 20.6 4 16.4V7.6Z"/><path d="m4 7.6 8 4.2 8-4.2M12 11.8v8.8"/></g>
+<g id="i-clock" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.4V12l3.2 2"/></g>
+<g id="i-search" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4.3 4.3"/></g>
+<g id="i-ext" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 11.4 12.6"/><path d="M18.6 14.6V19a2 2 0 0 1-2 2H5.4a2 2 0 0 1-2-2V7.8a2 2 0 0 1 2-2h4.4"/></g>
+<g id="i-shield" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4 19 6v5.4c0 4.3-2.9 7.6-7 9.4-4.1-1.8-7-5.1-7-9.4V6Z"/><path d="m9.2 12 2.1 2.1 4.2-4.4"/></g>
+<g id="i-dl" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6v11"/><path d="m7.6 10.4 4.4 4.4 4.4-4.4"/><path d="M4.6 19.6h14.8"/></g>
+<g id="i-trash" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 6.6h14.8"/><path d="M9.6 6.6V4.9h4.8v1.7"/><path d="M6.6 6.6 7.5 20a1.4 1.4 0 0 0 1.4 1.3h6.2a1.4 1.4 0 0 0 1.4-1.3l.9-13.4"/></g>
+<g id="i-check" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.6 4.6 4.6L19 7.4"/></g>
+<g id="i-x" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></g>
+<g id="i-alert" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.6 21 19.6H3Z"/><path d="M12 10.2v4.3M12 17.1v.1"/></g>
+<g id="i-pin" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s6.4-6 6.4-10.5a6.4 6.4 0 1 0-12.8 0C5.6 15 12 21 12 21Z"/><circle cx="12" cy="10.4" r="2.4"/></g>
+<g id="i-case" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7.4" width="18" height="12.6" rx="2.2"/><path d="M9 7.4V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.4"/><path d="M3.4 12.6h17.2"/></g>
+<g id="i-bolt" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 3 5.6 13.4h5.6L10.6 21l7.8-10.4h-5.6Z"/></g>
+<g id="i-list" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.6 6.4h11M8.6 12h11M8.6 17.6h11"/><path d="M4.4 6.4h.1M4.4 12h.1M4.4 17.6h.1"/></g>
+</defs></svg>
+
+<!-- ================= AVIS D'UTILISATION ================= -->
+<div class="gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateT">
+  <div class="gate__p">
+    <span class="brk">[ AVIS D'UTILISATION — LECTURE OBLIGATOIRE ]</span>
+    <h1 id="gateT">Réservé à <span class="grad-txt">soi-même</span><br />ou aux personnes qui ont donné leur <span class="grad-txt">consentement</span>.</h1>
+    <p>VIGIE est une console d'agrégation de <b>sources strictement publiques</b> : annuaires publiés, pages profils ouvertes, moteurs de recherche, registres officiels. Elle ne contient, n'indexe et n'interroge <b>aucune base de données fuitée</b>.</p>
+    <ul class="glist">
+      <li><svg><use href="#i-check"/></svg><span><b>Usage personnel ou consenti.</b> Vous ne pouvez rechercher que vos propres informations, ou celles d'une personne qui vous a explicitement donné son accord.</span></li>
+      <li><svg><use href="#i-check"/></svg><span><b>Sources publiques uniquement.</b> Aucune donnée privée, protégée, piratée ou issue d'une fuite n'est collectée, stockée ou affichée.</span></li>
+      <li><svg><use href="#i-check"/></svg><span><b>Rien ne quitte votre navigateur.</b> Aucun compte, aucun serveur, aucun traceur : l'historique, le cache et les résultats restent dans ce fichier.</span></li>
+      <li><svg><use href="#i-check"/></svg><span><b>Finalité loyale.</b> Le résultat doit servir à la protection de votre propre empreinte numérique, à un usage journalistique, académique ou de sécurité — jamais au harcèlement ni au traçage d'un tiers non consentant.</span></li>
+    </ul>
+    <label class="chk" for="gateChk">
+      <input type="checkbox" id="gateChk" />
+      <span>Je certifie n'utiliser cette console que pour rechercher <b>mes propres informations</b> ou celles d'une personne ayant donné son <b>consentement explicite</b>, et m'engage à n'exploiter que des données strictement publiques.</span>
+    </label>
+    <div class="gate__a">
+      <button class="btn btn--primary" id="gateOk" disabled>J'ai compris — accéder à la console</button>
+      <button class="btn" id="gateNo">Quitter</button>
+    </div>
+    <p class="gate__f">Cette console ne constitue pas un conseil juridique. En France, la collecte de données à caractère personnel par un moyen frauduleux est réprimée par les articles 226-1 et suivants du code pênal ; le RGPD (art. 6) impose une base légale pour tout traitement. En cas de doute sur le droit de rechercher une information, ne lancez pas la recherche.</p>
+  </div>
+</div>
+
+<!-- ================= APPLICATION ================= -->
+<div class="app" id="app">
+  <header class="top">
+    <div class="top__l">
+      <a class="brand" href="#" id="brandLink" aria-label="VIGIE — accueil">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+          <defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00e0ff"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs>
+          <circle cx="16" cy="16" r="12.4" fill="none" stroke="url(#mg)" stroke-width="1.5"/>
+          <circle cx="16" cy="16" r="5.6" fill="none" stroke="url(#mg)" stroke-width="1.5"/>
+          <path d="M16 1.4v5.4M16 25.2v5.4M1.4 16h5.4M25.2 16h5.4" stroke="url(#mg)" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="16" cy="16" r="1.9" fill="#00e0ff"/>
+        </svg>
+        <span class="brand__txt"><b>VIGIE</b><i>CONSOLE OSINT</i></span>
+      </a>
+      <span class="pill pill--ok" id="netPill"><i class="dot"></i><span id="netTxt">RÉSEAU : …</span></span>
+      <span class="pill pill--cy"><i class="dot"></i>SOURCES PUBLIQUES</span>
+      <span class="pill" id="relayPill" hidden><i class="dot"></i>RELAIS CORS : ACTIF</span>
+    </div>
+    <div class="top__r">
+      <button class="btn btn--sm" id="btnPal" title="Palette de commandes (⌘K)"><svg><use href="#i-search"/></svg><span>⌘K</span></button>
+      <a class="btn btn--sm" id="btnDl" href="./index.html" download="index.html" title="Télécharger ce fichier INDEX.HTML"><svg><use href="#i-dl"/></svg><span>INDEX.HTML</span></a>
+      <button class="btn btn--sm btn--danger" id="btnClear" title="Vider l'historique et le cache local"><svg><use href="#i-trash"/></svg><span>Vider</span></button>
+      <button class="btn btn--sm btn--primary" id="btnGate"><svg><use href="#i-shield"/></svg><span>Avis</span></button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <!-- ============ rail ============ -->
+    <nav class="rail" id="rail" aria-label="Modules de recherche">
+      <button class="rail__b on" data-view="identity"><svg><use href="#i-user"/></svg><span>Identité</span></button>
+      <button class="rail__b" data-view="username"><svg><use href="#i-hash"/></svg><span>Pseudos</span></button>
+      <button class="rail__b" data-view="phone"><svg><use href="#i-phone"/></svg><span>Tél.</span></button>
+      <button class="rail__b" data-view="email"><svg><use href="#i-mail"/></svg><span>E-mail</span></button>
+      <button class="rail__b" data-view="directory"><svg><use href="#i-book"/></svg><span>Annuaires</span></button>
+      <button class="rail__b" data-view="cross"><svg><use href="#i-merge"/></svg><span>Croiser</span></button>
+      <div class="rail__sep"></div>
+      <button class="rail__b" data-view="sources"><svg><use href="#i-box"/></svg><span>Sources</span></button>
+      <button class="rail__b" data-view="history"><svg><use href="#i-clock"/></svg><span>Historique</span></button>
+    </nav>
+
+    <!-- ============ colonne principale ============ -->
+    <main class="main">
+      <!-- console de recherche -->
+      <section class="panel console" id="console">
+        <div class="console__head">
+          <div style="min-width:0">
+            <span class="brk" id="mTag">[ IDENTITÉ ]</span>
+            <h2 id="mTitle" style="margin-top:10px">Recherche par nom &amp; prénom</h2>
+            <p id="mDesc"></p>
+          </div>
+        </div>
+        <form class="cmd" id="form" autocomplete="off">
+          <div class="fields" id="fields"></div>
+          <div class="cmd__bar">
+            <button class="btn btn--primary" type="submit" id="btnRun"><svg><use href="#i-bolt"/></svg><span id="btnRunTxt">Lancer la recherche</span></button>
+            <button class="btn" type="button" id="btnQueue"><svg><use href="#i-list"/></svg>Ajouter à la file</button>
+            <span class="hint" id="cmdHint">⏎ exécuter · ⌘K palette · résultats 100 % locaux</span>
+          </div>
+        </form>
+        <div class="queue" id="queue"></div>
+      </section>
+
+      <!-- résultats -->
+      <section class="panel" id="results">
+        <div class="rhead">
+          <div class="stat"><b id="sRuns">0</b><span>Recherches</span></div>
+          <div class="stat"><b class="cy" id="sSrc">0</b><span>Sources</span></div>
+          <div class="stat"><b class="gr" id="sHit">0</b><span>Correspond.</span></div>
+          <div class="stat"><b class="am" id="sBlk">0</b><span>Bloquées</span></div>
+          <div class="stat"><b id="sTime">—</b><span>Dernière</span></div>
+          <div class="rtools">
+            <input class="filter" id="q" type="search" placeholder="filtrer les résultats…" aria-label="Filtrer les résultats" />
+            <button class="btn btn--sm" data-export="json">JSON</button>
+            <button class="btn btn--sm" data-export="md">MD</button>
+            <button class="btn btn--sm" data-export="csv">CSV</button>
+          </div>
+        </div>
+        <div class="chips" id="chips">
+          <button class="chip on" data-st="all">Tous</button>
+          <button class="chip" data-st="ok">Confirmés</button>
+          <button class="chip" data-st="info">Informations</button>
+          <button class="chip" data-st="blocked">Non vérifiables</button>
+          <button class="chip" data-st="link">Ouvertures</button>
+        </div>
+        <div class="prog" id="prog" hidden><i></i></div>
+        <div id="rbody"></div>
+      </section>
+
+      <!-- vues panel : sources / historique -->
+      <section class="panel view" id="view-sources">
+        <div class="panel__h"><svg style="width:17px;height:17px;color:var(--cy)"><use href="#i-box"/></svg><h2>Dépôts open source OSINT intégrés</h2><div class="sp"><span class="pill pill--cy" id="repoCount">—</span></div></div>
+        <div class="searchbar"><input id="repoQ" type="search" placeholder="rechercher un dépôt, une catégorie, une technique…" /><span class="hint" id="repoHint"></span></div>
+        <div id="repoList"></div>
+      </section>
+
+      <section class="panel view" id="view-history">
+        <div class="panel__h"><svg style="width:17px;height:17px;color:var(--cy)"><use href="#i-clock"/></svg><h2>Historique local</h2><div class="sp"><button class="btn btn--sm btn--danger" id="btnClear2">Tout effacer</button></div></div>
+        <div class="hist" id="histList"></div>
+      </section>
+    </main>
+
+    <!-- ============ rail de contexte ============ -->
+    <aside class="ctx">
+      <div class="blk">
+        <div class="blk__t"><h4>Indice de corrélation</h4><span class="sp" id="xState">idle</span></div>
+        <div class="gauge">
+          <svg viewBox="0 0 120 76" aria-hidden="true">
+            <path d="M12 66a48 48 0 0 1 96 0" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="9" stroke-linecap="round"/>
+            <path id="gArc" d="M12 66a48 48 0 0 1 96 0" fill="none" stroke="url(#mg2)" stroke-width="9" stroke-linecap="round" stroke-dasharray="151" stroke-dashoffset="151"/>
+            <defs><linearGradient id="mg2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#00e0ff"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs>
+          </svg>
+          <div>
+            <div class="gauge__v" id="xScore">0<small>/100</small></div>
+            <div class="gauge__l" id="xLabel">aucune donnée</div>
+          </div>
+        </div>
+        <div style="margin-top:14px">
+          <div class="kv"><span>Identifiants suivis</span><b id="kIds">0</b></div>
+          <div class="kv"><span>Sources mobilisées</span><b id="kSrc">0</b></div>
+          <div class="kv"><span>Chevauchements</span><b id="kOvl">0</b></div>
+          <div class="kv"><span>Éléments confirmés</span><b id="kOk">0</b></div>
+        </div>
+      </div>
+
+      <div class="blk">
+        <div class="blk__t"><h4>Chevauchements détectés</h4></div>
+        <div class="ovl" id="ovlList"><p class="hint">Lancez au moins deux recherches pour voir les recoupements.</p></div>
+      </div>
+
+      <div class="blk">
+        <div class="blk__t"><h4>Dépôts intégrés</h4><span class="sp" id="repoSp">—</span></div>
+        <div class="mini" id="miniRepos"></div>
+        <div style="margin-top:11px"><button class="btn btn--sm" data-goto="sources" style="width:100%">Voir les <span id="repoTotal">—</span> dépôts</button></div>
+      </div>
+
+      <div class="blk">
+        <div class="blk__t"><h4>Confidentialité</h4></div>
+        <p class="note"><svg><use href="#i-shield"/></svg><span>Aucun compte, aucun serveur, aucun traceur. L'historique, le cache et les résultats vivent dans <b>localStorage</b>. Seules les vérifications de pseudos en direct (optionnelles) émettent des requêtes vers les sites publics eux-mêmes.</span></p>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn--sm" id="btnRelay">Relais CORS : <b id="relayState">OFF</b></button>
+        </div>
+        <p class="hint" style="margin-top:8px;line-height:1.6">Le relais route les requêtes de vérification via un service public tiers. Désactivé par défaut : sans lui, la console reste totalement hors ligne.</p>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="foot">
+    <div class="foot__i">
+      <p><b style="color:var(--tx2)">VIGIE</b> — console d'agrégation OSINT en un seul fichier.<br/>100 % embarqué : CSS, JS, catalogue de sites et moteur sont dans ce <span style="color:var(--cy)">INDEX.HTML</span>.</p>
+      <p>Sources : annuaires publics · moteurs de recherche · pages profils ouvertes<br/>Registres officiels · dépôts open source listés dans « Sources ».</p>
+      <p class="sp">Usage réservé à soi-même ou aux personnes consentantes.<br/>Aucune donnée de fuite, aucun registre piraté, aucun service payant.</p>
+    </div>
+  </footer>
+</div>
+
+<!-- ================= palette ================= -->
+<div class="pal" id="pal" hidden>
+  <div class="pal__p">
+    <input id="palIn" placeholder="Aller à un module, lancer un exemple…" aria-label="Palette de commandes" />
+    <div class="pal__l" id="palList"></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<noscript><div style="padding:24px;font-family:monospace;color:#ffb020">VIGIE nécessite JavaScript — tout le moteur tourne dans ce fichier.</div></noscript>
+
+<script>
+/* ============================================================
+   1. DONNÉES EMBARQUÉES — tout est dans ce fichier
+   ============================================================ */
+
+/* --- 1.1 Catalogue de vérification de pseudos -------------------
+   Portage JS du comportement de Sherlock : [nom, url{u}, catégorie,
+   texte d'absence optionnel, mode de détection].
+   Mode undefined = statut HTTP · 'j' = réponse JSON · 'L' = lien seul */
+const SITES = [
+  ["GitHub","https://api.github.com/users/{u}","dev","","j"],
+  ["GitLab","https://gitlab.com/api/v4/users?username={u}","dev","","arr"],
+  ["Bitbucket","https://bitbucket.org/{u}/","dev","Repository not found"],
+  ["CodePen","https://codepen.io/{u}","dev","404"],
+  ["Codeforces","https://codeforces.com/profile/{u}","dev","not have a profile"],
+  ["CoderWall","https://coderwall.com/{u}","dev","404"],
+  ["HackerRank","https://www.hackerrank.com/{u}","dev","page doesn't exist"],
+  ["HackerOne","https://hackerone.com/{u}","dev","Page not found"],
+  ["Keybase","https://api.keybase.io/_/api/1.0/user/lookup.json?username={u}","dev","","j"],
+  ["Kaggle","https://www.kaggle.com/{u}","dev","404"],
+  ["LeetCode","https://leetcode.com/{u}","dev","404"],
+  ["npm","https://www.npmjs.com/~{u}","dev","Not found"],
+  ["PyPI","https://pypi.org/user/{u}/","dev","Not Found"],
+  ["crates.io","https://crates.io/api/v1/users/{u}","dev","","j"],
+  ["RubyGems","https://rubygems.org/profiles/{u}","dev","Not Found"],
+  ["Docker Hub","https://hub.docker.com/v2/users/{u}/","dev","Not Found","j"],
+  ["Replit","https://replit.com/@{u}","dev","404"],
+  ["Glitch","https://glitch.com/@{u}","dev","404"],
+  ["Observable","https://observablehq.com/@{u}","dev","404"],
+  ["SourceForge","https://sourceforge.net/u/{u}/profile/","dev","Not Found"],
+  ["Launchpad","https://launchpad.net/~{u}","dev","No such person"],
+  ["OpenStreetMap","https://api.openstreetmap.org/api/0.6/users?display_name={u}","dev","","xml0"],
+  ["Wikipédia","https://en.wikipedia.org/wiki/User:{u}","media","does not have an account"],
+  ["9GAG","https://9gag.com/u/{u}","media","404"],
+  ["About.me","https://about.me/{u}","media","Page not found"],
+  ["ArtStation","https://www.artstation.com/{u}","creat","404"],
+  ["Behance","https://www.behance.net/{u}","creat","404"],
+  ["DeviantArt","https://www.deviantart.com/{u}","creat","Page not found"],
+  ["Dribbble","https://dribbble.com/{u}","creat","404"],
+  ["Flickr","https://www.flickr.com/people/{u}/","creat","Page not found"],
+  ["Pinterest","https://www.pinterest.com/{u}/","creat","404"],
+  ["Etsy","https://www.etsy.com/shop/{u}","shop","unfortunately doesn't exist"],
+  ["Gumroad","https://gumroad.com/{u}","shop","404"],
+  ["Product Hunt","https://www.producthunt.com/@{u}","shop","404"],
+  ["Kickstarter","https://www.kickstarter.com/profile/{u}","shop","404"],
+  ["Last.fm","https://www.last.fm/user/{u}","music","404"],
+  ["SoundCloud","https://soundcloud.com/{u}","music","We can't find that user"],
+  ["Bandcamp","https://{u}.bandcamp.com","music","Not Found"],
+  ["Spotify","https://open.spotify.com/user/{u}","music","page not found"],
+  ["Vimeo","https://vimeo.com/{u}","media","Sorry, we couldn't find"],
+  ["YouTube","https://www.youtube.com/@{u}","media","404"],
+  ["Letterboxd","https://letterboxd.com/{u}","media","404"],
+  ["MyAnimeList","https://myanimelist.net/profile/{u}","media","404"],
+  ["Wattpad","https://www.wattpad.com/user/{u}","media","404"],
+  ["Medium","https://medium.com/@{u}","media","PAGE NOT FOUND"],
+  ["Substack","https://{u}.substack.com","media","Not Found"],
+  ["HackerNews","https://news.ycombinator.com/user?id={u}","forum","No such user"],
+  ["Reddit","https://www.reddit.com/user/{u}/about.json","forum","","j"],
+  ["Quora","https://www.quora.com/profile/{u}","forum","404"],
+  ["Stack Overflow","https://api.stackexchange.com/2.3/users?inname={u}&site=stackoverflow","dev","","arr"],
+  ["Super User","https://api.stackexchange.com/2.3/users?inname={u}&site=superuser","dev","","arr"],
+  ["Ask Ubuntu","https://api.stackexchange.com/2.3/users?inname={u}&site=askubuntu","dev","","arr"],
+  ["Steam","https://steamcommunity.com/id/{u}","game","The specified profile could not be found"],
+  ["Chess.com","https://www.chess.com/member/{u}","game","404"],
+  ["Lichess","https://lichess.org/@/{u}","game","Page not found"],
+  ["Scratch","https://scratch.mit.edu/users/{u}","game","404"],
+  ["Duolingo","https://www.duolingo.com/profile/{u}","forum","404"],
+  ["TryHackMe","https://tryhackme.com/p/{u}","dev","404"],
+  ["CTFtime","https://ctftime.org/user/{u}","dev","No such user"],
+  ["Mastodon","https://mastodon.social/@{u}","soc","The page you are looking for doesn't exist"],
+  ["Bluesky","https://public.api.bsky.app/xrpc/app.bsky.actor.searchActors?q={u}&limit=8","soc","","bsky"],
+  ["Telegram","https://t.me/{u}","soc","If you have <strong>Telegram</strong>, you can contact"],
+  ["VK","https://vk.com/{u}","soc","page not found"],
+  ["Instagram","https://www.instagram.com/{u}/","soc","Sorry, this page isn't available"],
+  ["TikTok","https://www.tiktok.com/@{u}","soc","couldn't find this account"],
+  ["Twitch","https://www.twitch.tv/{u}","soc","404"],
+  ["X / Twitter","https://x.com/{u}","soc","This account doesn","L"],
+  ["Facebook","https://www.facebook.com/{u}","soc","","L"],
+  ["Threads","https://www.threads.net/@{u}","soc","404"],
+  ["Snapchat","https://www.snapchat.com/add/{u}","soc","404"],
+  ["Tumblr","https://{u}.tumblr.com","soc","Not Found"],
+  ["WordPress","https://{u}.wordpress.com","soc","doesn't exist"],
+  ["Blogger","https://{u}.blogspot.com","soc","doesn't exist"],
+  ["Patreon","https://www.patreon.com/{u}","creat","Sorry, that page doesn't exist"],
+  ["BuyMeACoffee","https://www.buymeacoffee.com/{u}","creat","404"],
+  ["Ko-fi","https://ko-fi.com/{u}","creat","404"],
+  ["Strava","https://www.strava.com/pros/{u}","forum","404"],
+  ["Foursquare","https://foursquare.com/{u}","soc","404"],
+  ["Houzz","https://houzz.com/user/{u}","pro","404"],
+  ["Yelp","https://www.yelp.com/user_details?userid={u}","pro","404"],
+  ["Gravatar","https://en.gravatar.com/{u}.json","pro","","j"],
+  ["Keybase.pub","https://keybase.io/{u}","dev","404"],
+  ["Pastebin","https://pastebin.com/u/{u}","forum","404"],
+  ["SlideShare","https://www.slideshare.net/{u}","media","404"],
+  ["HubPages","https://hubpages.com/{u}","media","404"],
+  ["Disqus","https://disqus.com/by/{u}/","forum","404"],
+  ["Pillowfort","https://pillowfort.social/{u}","soc","404"],
+  ["Ravelry","https://www.ravelry.com/people/show/{u}","creat","404"],
+  ["Instructables","https://www.instructables.com/member/{u}","creat","404"],
+  ["HACKADAY","https://hackaday.io/{u}","dev","404"],
+  ["Linktree","https://linktr.ee/{u}","soc","404"],
+  ["Notion","https://www.notion.so/{u}","dev","404"],
+  ["Figma","https://www.figma.com/@{u}","creat","404"],
+  ["Genius","https://www.genius.com/{u}","media","404"],
+  ["Giphy","https://giphy.com/{u}","media","404"],
+  ["Imgur","https://imgur.com/user/{u}","media","404"],
+  ["Roblox","https://www.roblox.com/users/profile?username={u}","game","404"],
+  ["Fortnite","https://fortnitetracker.com/profile/pc/{u}","game","404"],
+  ["Minecraft","https://namemc.com/profile/{u}","game","404"],
+  ["Speedrun.com","https://www.speedrun.com/user/{u}","game","404"],
+  ["AllGamesLegit","https://www.allgameslegit.com/user/{u}","game","404"],
+  ["Cash App","https://cash.app/${u}","shop","404"],
+  ["PayPal.me","https://paypal.me/{u}","shop","404"],
+  ["Venmo","https://venmo.com/{u}","shop","404"],
+  ["Wishlist","https://www.wishlists.com/{u}","shop","404"],
+  ["Cargo","https://cargo.site/{u}","creat","404"],
+  ["Carrd","https://{u}.carrd.co","creat","404"],
+  ["Bio","https://bio.link/{u}","soc","404"],
+  ["Solo.to","https://solo.to/{u}","soc","404"],
+  ["DMarge","https://dmar.co/{u}","soc","404"],
+  ["Twitch (mobile)","https://m.twitch.tv/{u}","soc","404"],
+  ["Pixiv","https://www.pixiv.net/en/users/{u}","creat","404"],
+  ["Newgrounds","https://{u}.newgrounds.com","creat","404"],
+  ["ArchiveTeam","https://archive.org/details/@{u}","media","404"],
+  ["Hypotheses","https://{u}.hypotheses.org","media","404"],
+  ["Obsidian","https://obsidian.md/{u}","dev","404"],
+  ["Telegram (nom)","https://telegram.im/{u}","soc","404"],
+  ["Signal","https://signal.me/#u/{u}","soc","404"],
+  ["Mastodon (fr)","https://framapiaf.org/@{u}","soc","The page you are looking for doesn't exist"],
+  ["Pixelfed","https://pixelfed.social/{u}","soc","404"],
+  ["Lemmy","https://lemmy.world/u/{u}","forum","404"],
+  ["PeerTube","https://framatube.org/a/{u}","media","404"],
+  ["BookWyrm","https://bookwyrm.social/user/{u}","forum","404"],
+  ["Trakt","https://trakt.tv/users/{u}","media","404"],
+  ["MyAnimeList (fr)","https://myanimelist.net/profile/{u}","media","404"],
+  ["Vocaloid","https://www.vocaloid.com/users/{u}","music","404"],
+  ["Mixcloud","https://www.mixcloud.com/{u}/","music","404"],
+  ["Reverbnation","https://www.reverbnation.com/{u}","music","404"],
+  ["Bandcamp (fr)","https://{u}.bandcamp.com","music","Not Found"],
+  ["TrainerRoad","https://www.trainerroad.com/forum/users/{u}","forum","404"],
+  ["Strava (athlète)","https://www.strava.com/athletes/{u}","forum","404"],
+  ["MyFitnessPal","https://www.myfitnesspal.com/{u}","forum","404"],
+  ["Fitocracy","https://fitocracy.com/user/{u}","forum","404"],
+  ["Dailymotion","https://www.dailymotion.com/{u}","media","404"],
+  ["Rumble","https://rumble.com/user/{u}","media","404"],
+  ["Odysee","https://odysee.com/@{u}","media","404"],
+  ["BitChute","https://www.bitchute.com/channel/{u}","media","404"],
+  ["Gab","https://gab.com/{u}","soc","404"],
+  ["Parler","https://parler.com/{u}","soc","404"],
+  ["Truth Social","https://truthsocial.com/@{u}","soc","404"],
+  ["Gettr","https://gettr.com/user/{u}","soc","404"],
+  ["Minds","https://www.minds.com/{u}","soc","404"],
+  ["MeWe","https://mewe.com/i/{u}","soc","404"],
+  ["XING","https://www.xing.com/profile/{u}","pro","404"],
+  ["ResearchGate","https://www.researchgate.net/profile/{u}","pro","404"],
+  ["ORCID","https://orcid.org/{u}","pro","404"],
+  ["Academia.edu","https://independent.academia.edu/{u}","pro","404"],
+  ["Google Scholar","https://scholar.google.com/citations?user={u}","pro","404"],
+  ["Slideshare (fr)","https://fr.slideshare.net/{u}","media","404"],
+  ["SpeakerDeck","https://speakerdeck.com/{u}","pro","404"],
+  ["Scribd","https://www.scribd.com/{u}","media","404"],
+  ["Issuu","https://issuu.com/{u}","media","404"]
+];
+
+/* --- 1.2 Annuaires & recherches inversées ---------------------- */
+const DIRS = [
+  {n:"PagesJaunes — pros", c:"France", k:"direct", d:"Annuaire professionnel, requête directe quoiqui/ou",
+   u:"https://www.pagesjaunes.fr/annuaire/chercherlespros?quoiqui={q}&ou={ville}"},
+  {n:"PagesJaunes — fiche", c:"France", k:"dork", d:"Fiche publiée par un professionnel",
+   u:"https://www.google.com/search?q=site%3Apagesjaunes.fr+%22{q}%22"},
+  {n:"PagesBlanches — particuliers", c:"France", k:"direct", d:"Annuaire des particuliers (Solocal) — formulaire",
+   u:"https://www.pagesjaunes.fr/pagesblanches"},
+  {n:"PagesBlanches — dork", c:"France", k:"dork", d:"Coordonnées publiées hors annuaire",
+   u:"https://www.google.com/search?q=site%3Apagesjaunes.fr%2Fpagesblanches+%22{q}%22"},
+  {n:"Annuaire inversé 118000", c:"France", k:"dork", d:"Nom & adresse à partir d'un numéro (reverse)",
+   u:"https://www.google.com/search?q=site%3Aannuaire.118000.fr+%22{q}%22"},
+  {n:"118200 — particuliers", c:"France", k:"dork", d:"Annuaire gratuit particuliers",
+   u:"https://www.google.com/search?q=site%3A118200.fr+%22{q}%22"},
+  {n:"118712 — annuaire", c:"France", k:"dork", d:"Annuaire inversé (service payant à l'appel)",
+   u:"https://www.google.com/search?q=site%3A118712.fr+%22{q}%22"},
+  {n:"33700 — pros", c:"France", k:"dork", d:"Fiches professionnelles gratuites",
+   u:"https://www.google.com/search?q=site%3A33700.fr+%22{q}%22"},
+  {n:"societe.com", c:"France", k:"dork", d:"Entreprises, dirigeants, adresses de domiciliation",
+   u:"https://www.google.com/search?q=site%3Asociete.com+%22{q}%22"},
+  {n:"Pappers", c:"France", k:"dork", d:"Registre du commerce, dirigeants, bénéficiaires effectifs",
+   u:"https://www.google.com/search?q=site%3Apappers.fr+%22{q}%22"},
+  {n:"Annuaire des entreprises", c:"France", k:"dork", d:"Registre public officiel (data.gouv.fr)",
+   u:"https://www.google.com/search?q=site%3Aannuaire-entreprises.data.gouv.fr+%22{q}%22"},
+  {n:"Infogreffe / BODACC", c:"France", k:"dork", d:"Publications officielles des greffes",
+   u:"https://www.google.com/search?q=site%3Ainfogreffe.fr+OR+site%3Abodacc.fr+%22{q}%22"},
+  {n:"Copains d'avant", c:"France", k:"dork", d:"Anciens camarades de classe (annuaire scolaire)",
+   u:"https://www.google.com/search?q=site%3Acopainsdavant.linternaute.com+%22{q}%22"},
+  {n:"LinkedIn", c:"Monde", k:"direct", d:"Profils professionnels publics (connexion requise)",
+   u:"https://www.linkedin.com/search/results/all/?keywords={q}"},
+  {n:"OpenCorporates", c:"Monde", k:"dork", d:"Registres d'entreprises internationaux",
+   u:"https://www.google.com/search?q=site%3Aopencorporates.com+%22{q}%22"},
+  {n:"Whitepages (US)", c:"Monde", k:"direct", d:"Annuaire inverse américain",
+   u:"https://www.whitepages.com/name/{q}"},
+  {n:"192.com (UK)", c:"Monde", k:"dork", d:"Annuaire britannique",
+   u:"https://www.google.com/search?q=site%3A192.com+%22{q}%22"},
+  {n:"Das Telefonbuch (DE)", c:"Monde", k:"dork", d:"Annuaire allemand",
+   u:"https://www.google.com/search?q=site%3Adastelefonbuch.de+%22{q}%22"},
+  {n:"Recherche exacte — Google", c:"Monde", k:"direct", d:'Expression exacte "prénom nom"',
+   u:"https://www.google.com/search?q=%22{q}%22"},
+  {n:"Google Images", c:"Monde", k:"direct", d:"Correspondance visuelle du nom",
+   u:"https://www.google.com/search?tbm=isch&q=%22{q}%22"},
+  {n:"Bing", c:"Monde", k:"direct", d:"Second index de pages publiques",
+   u:"https://www.bing.com/search?q=%22{q}%22"},
+  {n:"DuckDuckGo", c:"Monde", k:"direct", d:"Index sans filtre personnel",
+   u:"https://html.duckduckgo.com/html/?q=%22{q}%22"},
+  {n:"Yandex", c:"Monde", k:"direct", d:"Meilleur index pour la reconnaissance faciale publique",
+   u:"https://yandex.com/search/?text=%22{q}%22"},
+  {n:"Startpage", c:"Monde", k:"direct", d:"Miroir Google anonymisé",
+   u:"https://www.startpage.com/sp/search?query=%22{q}%22"}
+];
+
+/* --- 1.3 Plateformes consultées par identité -------------------- */
+const SOCIALS = [
+  ["LinkedIn","https://www.linkedin.com/search/results/all/?keywords={q}","pro"],
+  ["Facebook","https://www.facebook.com/search/top/?q={q}","soc"],
+  ["X / Twitter","https://x.com/search?q={q}&f=user","soc"],
+  ["Instagram","https://www.instagram.com/explore/tags/","soc"],
+  ["TikTok","https://www.tiktok.com/search/user?q={q}","soc"],
+  ["YouTube","https://www.youtube.com/results?search_query={q}","media"],
+  ["Reddit","https://www.reddit.com/search/?q={q}","forum"],
+  ["GitHub","https://github.com/search?q={q}&type=users","dev"],
+  ["Mastodon","https://mastodon.social/search?q={q}","soc"],
+  ["Bluesky","https://bsky.app/search?q={q}","soc"],
+  ["Pinterest","https://www.pinterest.com/search/pins/?q={q}","creat"],
+  ["Medium","https://medium.com/search?q={q}","media"],
+  ["About.me","https://about.me/search?q={q}","soc"],
+  ["Linktree","https://linktr.ee/search?q={q}","soc"],
+  ["Flickr","https://www.flickr.com/search/?text={q}","creat"],
+  ["Vimeo","https://vimeo.com/search?q={q}","media"],
+  ["Twitch","https://www.twitch.tv/search?query={q}","soc"],
+  ["Strava","https://www.strava.com/search?q={q}","forum"],
+  ["Duolingo","https://www.duolingo.com/search?q={q}","forum"],
+  ["Patreon","https://www.patreon.com/search?q={q}","creat"],
+  ["Dailymotion","https://www.dailymotion.com/search/{q}","media"],
+  ["Wikipédia","https://fr.wikipedia.org/w/index.php?search={q}","media"],
+  ["OpenStreetMap","https://www.openstreetmap.org/search?query={q}","dev"],
+  ["DuckDuckGo","https://html.duckduckgo.com/html/?q=%22{q}%22","media"],
+  ["Google exact","https://www.google.com/search?q=%22{q}%22","media"],
+  ["Google Images","https://www.google.com/search?tbm=isch&q=%22{q}%22","media"],
+  ["Google News","https://news.google.com/search?q=%22{q}%22&hl=fr","media"],
+  ["Bing","https://www.bing.com/search?q=%22{q}%22","media"],
+  ["Yandex","https://yandex.com/search/?text=%22{q}%22","media"]
+];
+
+/* --- 1.4 Dorks réutilisables ------------------------------------ */
+const DORKS = [
+  ["Expression exacte", '"{q}"'],
+  ["Profils professionnels", 'site:linkedin.com/in "{q}"'],
+  ["Réseaux sociaux", 'site:facebook.com OR site:instagram.com "{q}"'],
+  ["Documents PDF", '"{q}" filetype:pdf'],
+  ["Administration", '"{q}" site:gouv.fr OR site:legifrance.gouv.fr'],
+  ["Articles de presse", '"{q}" site:lemonde.fr OR site:francetvinfo.fr OR site:20minutes.fr'],
+  ["Code source", '"{q}" site:github.com OR site:gitlab.com'],
+  ["Publications", '"{q}" site:researchgate.net OR site:hal.science'],
+  ["Adresses postales", '"{q}" "rue" OR "avenue" OR "boulevard"'],
+  ["Numéros publics", '"{q}" "tél" OR "telephone" OR "contact"'],
+  ["Éléments datés", '"{q}" after:2020-01-01'],
+  ["Exclure un réseau", '"{q}" -site:facebook.com -site:linkedin.com']
+];
+
+/* --- 1.5 Dépôts GitHub open source OSINT intégrés ---------------- */
+const REPOS = [
+  ["sherlock-project/sherlock","https://github.com/sherlock-project/sherlock","Pseudos","Vérification de pseudos sur plusieurs centaines de sites — catalogue embarqué dans ce fichier.","Portage JS"],
+  ["soxoj/maigret","https://github.com/soxoj/maigret","Pseudos","Collecte de pseudos avec détection de motifs et d'erreurs typées par site.","Catalogue"],
+  ["WebBreacher/WhatsMyName","https://github.com/WebBreacher/WhatsMyName","Pseudos","Liste collaborative de sites testables par statut HTTP, avec codes de réponse attendus.","Catalogue"],
+  ["laramies/theHarvester","https://github.com/laramies/theHarvester","E-mail","Extraction d'adresses e-mail, de sous-domaines et de noms depuis des sources ouvertes.","Technique"],
+  ["megadose/holehe","https://github.com/megadose/holehe","E-mail","Détection d'existence de compte par e-mail sur 120+ services (principe repris ici).","Portage JS"],
+  ["sundowndev/phoneinfoga","https://github.com/sundowndev/phoneinfoga","Téléphone","Parsing international, indicatif pays, type de ligne, signalements publics.","Moteur"],
+  ["m4ll0k/Infoga","https://github.com/m4ll0k/Infoga","E-mail","Collecte d'identifiants e-mail et de leurs sources publiques.","Moteur"],
+  ["lanmaster53/recon-ng","https://github.com/lanmaster53/recon-ng","Framework","Framework de reconnaissance modulaire (modules de sources ouvertes).","Moteur"],
+  ["smicallef/spiderfoot","https://github.com/smicallef/spiderfoot","Framework","Automatisation de collecte et de corrélation multi-sources (200+ modules).","Moteur"],
+  ["tomchop/gosint","https://github.com/tomchop/gosint","Framework","Outil d'investigation en sources ouvertes avec corrélation.","Moteur"],
+  ["jivoi/awesome-osint","https://github.com/jivoi/awesome-osint","Catalogue","La référence des listes de sources OSINT par catégorie.","Catalogue"],
+  ["Lissy93/OSINT","https://github.com/Lissy93/OSINT","Application","Application web réunissant des dizaines d'outils OSINT dans une interface unique.","Interface"],
+  ["initstring/linkedin2username","https://github.com/initstring/linkedin2username","Identité","Résolution d'un nom en identifiants de comptes professionnels.","Technique"],
+  ["dchrastil/ScrapedIn","https://github.com/dchrastil/ScrapedIn","Identité","Extraction de profils publics LinkedIn en masse pour recoupement.","Technique"],
+  ["ivre/ivre","https://github.com/ivre/ivre","Réseau","Analyse de scans publics et d'empreintes réseau (sources ouvertes).","Moteur"],
+  ["darkoperator/dnsrecon","https://github.com/darkoperator/dnsrecon","Domaines","Énumération DNS publique — utile pour rattacher un domaine à un identité.","Moteur"],
+  ["bellingcat","https://github.com/bellingcat","Méthodologie","Méthodes de vérification et de géolocalisation en sources ouvertes.","Méthode"],
+  ["OSINT Framework","https://osintframework.com","Catalogue","Arborescence de plus de 400 outils classés par type de donnée.","Resource"],
+  ["IntelTechniques","https://inteltechniques.com/tools/","Méthodologie","Cartographie des recherches par identifiant et des fuites d'identité.","Méthode"],
+  ["Bellingcat — ressources","https://www.bellingcat.com/resources/","Méthodologie","Guides pratiques de recherche, de vérification et de géolocalisation.","Méthode"],
+  ["Google — recherche avancée","https://www.google.com/advanced_search","Moteur","Opérateurs booléens et filtres utilisés par les dorks de ce fichier.","Moteur"],
+  ["Wayback Machine","https://web.archive.org","Mémoire","Archives publiques des pages web — version antérieure d'une page supprimée.","Mémoire"],
+  ["Common Crawl","https://commoncrawl.org","Mémoire","Index public de pages crawlées, exploitable pour la vérification d'anciens contenus.","Mémoire"],
+  ["Certificate Transparency","https://crt.sh","Domaines","Certificats émis publiquement — domaines liés à un identité ou un e-mail.","Mémoire"],
+  ["owasp-amass/amass","https://github.com/owasp-amass/amass","Domaines","Cartographie passive de l'empreinte d'un domaine à partir de sources ouvertes.","Moteur"],
+  ["tomnomnom/waybackurls","https://github.com/tomnomnom/waybackurls","Mémoire","Extraction des URL archivées publiquement — anciennes pages d'un site ou d'un identité.","Moteur"],
+  ["lc/gau","https://github.com/lc/gau","Mémoire","Collecte d'URL connues (Wayback, OTX, Common Crawl) pour retrouver des contenus publics supprimés.","Moteur"],
+  ["s0md3v/Photon","https://github.com/s0md3v/Photon","Mémoire","Crawler OSINT : emails, fichiers et endpoints exposés publiquement par un site.","Moteur"],
+  ["dxa4481/GitTools","https://github.com/dxa4481/GitTools","Domaines","Extraction d'informations publiques laissées dans des dépôts Git exposés.","Moteur"],
+  ["i3visio/osrframework","https://github.com/i3visio/osrframework","Pseudos","Recherche d'identifiants et de pseudos sur des centaines de services, avec génération de rapports.","Portage JS"],
+  ["projectdiscovery/uncover","https://github.com/projectdiscovery/uncover","Réseau","Agrégation de moteurs de recherche publiquement accessibles (Shodan, Censys, FOFA…).","Moteur"],
+  ["twintproject/twint","https://github.com/twintproject/twint","Réseaux sociaux","Collecte de publications publiques — l'accès à l'API X ayant été fermé, cité à titre méthodologique.","Méthode"]
+];
+
+/* --- 1.6 Plan de numéros internationaux ------------------------- */
+const COUNTRIES = [
+  ["+33","FR","France"],["+32","BE","Belgique"],["+44","GB","Royaume-Uni"],["+1","US","États-Unis / Canada"],
+  ["+49","DE","Allemagne"],["+34","ES","Espagne"],["+39","IT","Italie"],["+31","NL","Pays-Bas"],
+  ["+41","CH","Suisse"],["+43","AT","Autriche"],["+351","PT","Portugal"],["+352","LU","Luxembourg"],
+  ["+353","IE","Irlande"],["+46","SE","Suède"],["+47","NO","Norvège"],["+45","DK","Danemark"],
+  ["+48","PL","Pologne"],["+420","CZ","République tchèque"],["+30","GR","Grèce"],["+90","TR","Turquie"],
+  ["+212","MA","Maroc"],["+213","DZ","Algérie"],["+216","TN","Tunisie"],["+221","SN","Sénégal"],
+  ["+237","CM","Cameroun"],["+225","CI","Côte d'Ivoire"],["+229","BJ","Bénin"],["+241","GA","Gabon"],
+  ["+243","CD","RDC"],["+254","KE","Kenya"],["+971","AE","Émirats arabes unis"],["+966","SA","Arabie saoudite"],
+  ["+972","IL","Israël"],["+91","IN","Inde"],["+81","JP","Japon"],["+86","CN","Chine"],
+  ["+82","KR","Corée du Sud"],["+61","AU","Australie"],["+64","NZ","Nouvelle-Zélande"],["+55","BR","Brésil"],
+  ["+52","MX","Mexique"],["+54","AR","Argentine"],["+56","CL","Chili"],["+57","CO","Colombie"],
+  ["+58","VE","Venezuela"],["+7","RU","Russie / Kazakhstan"],["+380","UA","Ukraine"],["+998","UZ","Ouzbékistan"],
+  ["+995","GE","Géorgie"],["+374","AM","Arménie"],["+375","BY","Biélorussie"],["+370","LT","Lituanie"],
+  ["+371","LV","Lettonie"],["+372","EE","Estonie"],["+358","FI","Finlande"],["+354","IS","Islande"],
+  ["+385","HR","Croatie"],["+381","RS","Serbie"],["+386","SI","Slovénie"],["+389","MK","Macédoine"],
+  ["+359","BG","Bulgarie"],["+40","RO","Roumanie"],["+36","HU","Hongrie"],["+421","SK","Slovaquie"],
+  ["+373","MD","Moldavie"],["+994","AZ","Azerbaïdjan"],["+992","TJ","Tadjikistan"],["+996","KG","Kirghizistan"],
+  ["+993","TM","Turkménistan"],["+84","VN","Vietnam"],["+66","TH","Thaïlande"],["+60","MY","Malaisie"],
+  ["+63","PH","Philippines"],["+62","ID","Indonésie"],["+65","SG","Singapour"],["+94","LK","Sri Lanka"],
+  ["+880","BD","Bangladesh"],["+92","PK","Pakistan"],["+98","IR","Iran"],["+964","IQ","Irak"],
+  ["+963","SY","Syrie"],["+961","LB","Liban"],["+965","KW","Koweït"],["+974","QA","Qatar"],
+  ["+973","BH","Bahreïn"],["+968","OM","Oman"],["+967","YE","Yémon"],["+20","EG","Égypte"],
+  ["+234","NG","Nigéria"],["+255","TZ","Tanzanie"],["+256","UG","Ouganda"],["+27","ZA","Afrique du Sud"],
+  ["+260","ZM","Zambie"],["+263","ZW","Zimbabwe"],["+261","MG","Madagascar"],["+250","RW","Rwanda"],
+  ["+251","ET","Éthiopie"],["+218","LY","Libye"],["+962","JO","Jordanie"],["+976","MN","Mongolie"],
+  ["+852","HK","Hong Kong"],["+886","TW","Taïwan"],["+673","BN","Brunei"],["+850","KP","Corée du Nord"],
+  ["+670","TL","Timor oriental"],["+691","FM","Micronésie"],["+685","WS","Samoa"],["+678","VU","Vanuatu"],
+  ["+676","TO","Tonga"],["+679","FJ","Fidji"],["+692","MH","Îles Marshall"],["+690","TK","Tokelau"]
+];
+
+/* --- 1.7 E-mails jetables & fournisseurs ------------------------ */
+const DISPOS = ["mailinator.com","guerrillamail.com","10minutemail.com","tempmail.com","temp-mail.org","yopmail.com",
+"throwaway.email","sharklasers.com","getnada.com","dispostable.com","trashmail.com","maildrop.cc","fakeinbox.com",
+"tmpmail.net","0-mail.com","mytemp.email","moakt.cc","tempail.com","dropmail.me","minuteinbox.com","33mail.com",
+"trash-mail.com","anonymbox.com","binkmail.com","byom.de","grr.la","harakirimail.com","inboxbear.com","jetable.org",
+"mailexpire.com","mailforspam.com","mailsac.com","mintemail.com","mohmal.com","nomail.xl.cx","owlymail.com",
+"pookmail.com","proxymail.eu","rcpt.at","rhyta.com","s0ny.net","send2you.com","superrito.com","teleworm.us",
+"temp-mail.io","tempmailo.com","tempmail.plus","thankyou2010.com","trashmailer.com","trashmail.de","tyldd.com",
+"wegwerfemail.de","xagawa.com","zippymail.in","zoemail.com","mailsac.com","spamgourmet.com","krun.ch","wasteland.ro",
+"discardmail.com","mailexpire.org","meltmail.com","nowmymail.com","spam4.me","spamgourmet.net","tmail.ws",
+"10mail.org","tempr.email","dropmail.me","linshiyouxiang.net","etempmail.com"];
+
+const MAILPROV = [
+  ["gmail.com","Google","MX: gmail.com"],
+  ["googlemail.com","Google","MX: gmail.com"],
+  ["outlook.com","Microsoft","MX: outlook.com"],
+  ["hotmail.com","Microsoft","MX: outlook.com"],
+  ["hotmail.fr","Microsoft","MX: outlook.com"],
+  ["live.com","Microsoft","MX: outlook.com"],
+  ["msn.com","Microsoft","MX: outlook.com"],
+  ["yahoo.com","Yahoo","MX: mx.yahoo.com"],
+  ["yahoo.fr","Yahoo","MX: mx.yahoo.fr"],
+  ["orange.fr","Orange France","MX: mx.orange.fr"],
+  ["sfr.fr","SFR","MX: smx.sfr.fr"],
+  ["free.fr","Free","MX: as1-1.mx1.free.fr"],
+  ["laposte.net","La Poste","MX: mx1.laposte.net"],
+  ["bouyguestelecom.fr","Bouygues","MX: mx.bouyguestelecom.fr"],
+  ["wanadoo.fr","Orange (ex-Wanadoo)","MX: mx.wanadoo.fr"],
+  ["neuf.fr","SFR (ex-Neuf)","MX: mx.sfr.fr"],
+  ["icloud.com","Apple","MX: mx01.mail.icloud.com"],
+  ["me.com","Apple","MX: mx01.mail.icloud.com"],
+  ["mac.com","Apple","MX: mx01.mail.icloud.com"],
+  ["proton.me","Proton","MX: mail.proton.me"],
+  ["protonmail.com","Proton","MX: mail.protonmail.ch"],
+  ["tuta.com","Tuta","MX: mail.tuta.com"],
+  ["tutanota.com","Tuta","MX: mail.tutanota.de"],
+  ["gmx.com","GMX","MX: mx01.gmx.net"],
+  ["gmx.fr","GMX France","MX: mx00.gmx.fr"],
+  ["mail.com","GMX / Mail.com","MX: mx01.mail.com"],
+  ["yandex.ru","Yandex","MX: mx.yandex.net"],
+  ["mail.ru","Mail.ru","MX: mx.mail.ru"],
+  ["qq.com","Tencent","MX: mx1.qq.com"],
+  ["163.com","NetEase","MX: mx.163.com"],
+  ["aol.com","Yahoo / AOL","MX: mx-aol.mail.gm0.yahoodns.net"],
+  ["comcast.net","Comcast","MX: mx.xfinity.com"],
+  ["skynet.be","Proximus","MX: proxy.skynet.be"],
+  ["telenet.be","Telenet","MX: mail.telenet.be"],
+  ["orange.be","Orange Belgique","MX: mx01.orange.be"],
+  ["bluewin.ch","Swisscom","MX: mx.bluewin.ch"],
+  ["web.de","United Internet","MX: mx00.web.de"],
+  ["t-online.de","Telekom","MX: mx.t-online.de"],
+  ["wp.pl","Onet","MX: mx.wp.pl"],
+  ["seznam.cz","Seznam","MX: mx.seznam.cz"],
+  ["libero.it","Libero","MX: mx.libero.it"],
+  ["virgilio.it","TIM","MX: mx.virgilio.it"],
+  ["movistar.es","Telefónica","MX: mx1.telefonica.net"],
+  ["freebox.fr","Freebox","MX: as1-1.mx1.free.fr"],
+  ["sosh.fr","Orange (Sosh)","MX: mx.orange.fr"]
+];
+
+/* --- 1.8 Configuration des modules ------------------------------ */
+const MODES = {
+  identity:{
+    tag:"IDENTITÉ", title:"Recherche par nom & prénom",
+    desc:"Croise le nom sur les annuaires, les réseaux sociaux, les registres publics et les moteurs de recherche. Chaque ligne est une source ouverte consultable, rien n'est inventé ni extrapolé.",
+    cta:"Lancer la recherche d'identité",
+    fields:[
+      {id:"prenom",l:"Prénom",p:"Jean",span:4},
+      {id:"nom",l:"Nom",p:"Dupont",span:4},
+      {id:"ville",l:"Ville / département",p:"Lyon, 69",span:4},
+      {id:"pseudo",l:"Pseudo connu (optionnel)",p:"jdupont",span:6},
+      {id:"pays",l:"Pays (optionnel)",p:"France",span:6}
+    ]},
+  username:{
+    tag:"PSEUDOS · SHERLOCK", title:"Recherche de pseudos et de comptes",
+    desc:"Moteur de type Sherlock : interroge le catalogue embarqué de sites et distingue « compte trouvé », « compte absent », « non vérifiable (CORS) » et « lien seul ».",
+    cta:"Balayer les pseudos",
+    fields:[
+      {id:"pseudo",l:"Pseudo à balayer",p:"jdupont",span:8,req:1},
+      {id:"cat",l:"Catégories",span:4,type:"select",
+       opts:[["all","Tout le catalogue"],["soc","Réseaux sociaux"],["dev","Développement"],["game","Jeux"],
+             ["creat","Créateurs"],["media","Médias"],["forum","Forums"],["shop","Marchés"],["pro","Professionnel"],["music","Musique"]]}
+    ]},
+  phone:{
+    tag:"TÉLÉPHONE", title:"Recherche inversée de numéro",
+    desc:"Analyse le format E.164, l'indicatif pays, le type de ligne et les plages françaises, puis ouvre les annuaires inversés publics correspondants.",
+    cta:"Analyser le numéro",
+    fields:[
+      {id:"numero",l:"Numéro de téléphone",p:"+33 6 12 34 56 78",span:6,req:1},
+      {id:"ville",l:"Ville probable (optionnel)",p:"Lyon",span:6}
+    ]},
+  email:{
+    tag:"E-MAIL", title:"Recherche inversée d'adresse e-mail",
+    desc:"Validation de syntaxe, fournisseur, domaines jetables, empreinte Gravatar, présence du local-part sur les plateformes publiques, puis recoupement automatique avec le module Pseudos.",
+    cta:"Analyser l'adresse",
+    fields:[
+      {id:"email",l:"Adresse e-mail",p:"jean.dupont@gmail.com",span:6,req:1},
+      {id:"user",l:"Identifiant déduit (modifiable)",p:"jean.dupont",span:6}
+    ]},
+  directory:{
+    tag:"ANNUAIRES", title:"Recherche inversée dans les annuaires",
+    desc:"Pages Jaunes, Pages Blanches, 118000, 118200, registres de commerce et annuaires internationaux — avec les recherches inversées par numéro.",
+    cta:"Interroger les annuaires",
+    fields:[
+      {id:"nom",l:"Nom",p:"Dupont",span:4},
+      {id:"prenom",l:"Prénom",p:"Jean",span:4},
+      {id:"ville",l:"Ville",p:"Lyon",span:4},
+      {id:"numero",l:"Numéro (annuaire inversé)",p:"04 72 00 00 00",span:6},
+      {id:"metier",l:"Profession (optionnel)",p:"plombier",span:6}
+    ]},
+  cross:{
+    tag:"CROISEMENT", title:"Croisement des résultats multi-sources",
+    desc:"Reprend toutes les recherches de la session, construit la matrice identifiant × source, mesure les chevauchements et calcule un indice de corrélation.",
+    cta:"Lancer le croisement",
+    fields:[]}
+};
+
+const CATS = {
+  identite:{l:"Identité", i:"i-user"},
+  social:{l:"Réseaux sociaux", i:"i-globe"},
+  pseudo:{l:"Pseudos & comptes", i:"i-hash"},
+  contact:{l:"Contacts", i:"i-mail"},
+  adresse:{l:"Adresses & annuaires", i:"i-pin"},
+  autre:{l:"Autres informations publiques", i:"i-case"}
+};
+const CAT_ORDER = ["identite","social","pseudo","contact","adresse","autre"];
+const ST_LABEL = {ok:"Confirmé",none:"Absent",blocked:"Non vérifiable",info:"Information",link:"Ouverture",warn:"Alerte"};
+/* ============================================================
+   2. MOTEUR
+   ============================================================ */
+const RELAY = "https://api.allorigins.win/get?url=";
+const state = { view:"identity", runs:[], queue:[], busy:false, filter:{st:"all",q:""}, relay:false };
+
+/* --- stockage local -------------------------------------------- */
+const store = {
+  get(k,d){ try{ const v=localStorage.getItem(k); return v===null?d:JSON.parse(v);}catch(e){return d;} },
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+
+/* --- utilitaires ------------------------------------------------ */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function norm(s){ return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim(); }
+function title(s){ return String(s||"").replace(/(^|[\s\-'])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()); }
+function ascii(s){ return norm(s).replace(/[^a-z0-9]+/g,""); }
+function uenc(s){ return encodeURIComponent(s); }
+
+function utf8Bytes(str){
+  const out=[];
+  for(let i=0;i<str.length;i++){
+    const c=str.charCodeAt(i);
+    if(c<0x80) out.push(c);
+    else if(c<0x800) out.push(0xc0|(c>>6),0x80|(c&63));
+    else if(c>=0xd800&&c<0xdb00&&i+1<str.length){
+      const c2=str.charCodeAt(++i), cp=0x10000+((c-0xd800)<<10)+(c2-0xdc00);
+      out.push(0xf0|(cp>>18),0x80|((cp>>12)&63),0x80|((cp>>6)&63),0x80|(cp&63));
+    } else out.push(0xe0|(c>>12),0x80|((c>>6)&63),0x80|(c&63));
+  }
+  return out;
+}
+/* MD5 — nécessaire pour l'empreinte Gravatar, calculée localement */
+function md5(str){
+  /* K[i] = entier de la valeur absolue de sin(i+1) × 2^32 (RFC 1321) */
+  const K=new Array(64);
+  for(let i=0;i<64;i++) K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296);
+  const S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+           4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  const b=utf8Bytes(str), bitLen=b.length*8, bytes=b.slice();
+  bytes.push(0x80);
+  while(bytes.length%64!==56) bytes.push(0);
+  for(let i=0;i<4;i++) bytes.push((bitLen>>>(8*i))&0xff);
+  for(let i=0;i<4;i++) bytes.push(Math.floor(bitLen/4294967296)>>>((8*i))&0xff);
+  let a=0x67452301,bb=0xefcdab89,c=0x98badcfe,d=0x10325476;
+  for(let off=0;off<bytes.length;off+=64){
+    const M=new Array(16);
+    for(let i=0;i<16;i++) M[i]=(bytes[off+i*4])|(bytes[off+i*4+1]<<8)|(bytes[off+i*4+2]<<16)|(bytes[off+i*4+3]<<24);
+    let A=a,B=bb,C=c,D=d;
+    for(let i=0;i<64;i++){
+      let f,g;
+      if(i<16){f=(B&C)|(~B&D);g=i;}
+      else if(i<32){f=(B&D)|(C&~D);g=(1+5*i)%16;}
+      else if(i<48){f=B^C^D;g=(5+3*i)%16;}
+      else{f=C^(B|~D);g=(7*i)%16;}
+      const t=D; D=C; C=B;
+      const sum=(A+f+K[i]+M[g])|0;
+      B=(B+(((sum<<S[i])|(sum>>>(32-S[i])))|0))|0;
+      A=t;
+    }
+    a=(a+A)|0; bb=(bb+B)|0; c=(c+C)|0; d=(d+D)|0;
+  }
+  return [a,bb,c,d].map(x=>{let h="";for(let i=0;i<4;i++)h+=((x>>>(i*8))&0xff).toString(16).padStart(2,"0");return h;}).join("");
+}
+
+async function fetchWithTimeout(url,opts,ms){
+  const ctl=new AbortController();
+  const t=setTimeout(()=>ctl.abort(),ms||9000);
+  try{ return await fetch(url,Object.assign({},opts,{signal:ctl.signal})); }
+  finally{ clearTimeout(t); }
+}
+
+/* --- file à paralléliser ---------------------------------------- */
+async function pool(list,limit,worker){
+  let i=0; const out=new Array(list.length);
+  const n=Math.max(1,Math.min(limit,list.length));
+  await Promise.all(Array.from({length:n},async()=>{
+    while(true){ const k=i++; if(k>=list.length) return; out[k]=await worker(list[k],k); }
+  }));
+  return out;
+}
+
+/* --- sonde HTTP + classification -------------------------------- */
+const WALL=/captcha|cf-browser-verification|checking your browser|just a moment|access denied|attention required|enable javascript|please turn javascript|log in to continue|sign in to continue|connectez-vous pour|veuillez vous connecter|are you a robot|unusual traffic/i;
+
+async function probe(url){
+  const target = state.relay ? RELAY+uenc(url) : url;
+  let res;
+  try{ res=await fetchWithTimeout(target,{mode:"cors",redirect:"follow",headers:{"Accept":"text/html,application/json,*/*"}},9000); }
+  catch(e){ return {err:"blocked"}; }
+  if(state.relay){
+    try{ const j=await res.json(); return {code:(j.status&&j.status.responseCode)||0, body:String(j.contents||"").slice(0,240000)}; }
+    catch(e){ return {err:"blocked"}; }
+  }
+  let body="";
+  try{ body=await res.text(); }catch(e){ return {err:"blocked"}; }
+  return {code:res.status, body:body.slice(0,240000)};
+}
+
+function classify(s,p,user){
+  if(!p||p.err==="blocked") return {st:"blocked",conf:"CORS"};
+  const code=p.code||0, body=p.body||"", low=body.toLowerCase(), mode=s[4];
+  if(mode==="L") return {st:"link",conf:"Lien seul"};
+  if(mode==="j"||mode==="arr"){
+    if(code===404||code===410) return {st:"none",conf:"Absent"};
+    if(code===401||code===403||code===429||code>=500) return {st:"blocked",conf:"Refus"};
+    try{
+      const j=JSON.parse(body);
+      if(mode==="arr"){ const arr=Array.isArray(j)?j:(j.items||[]); return arr.length?{st:"ok",conf:"Confirmé"}:{st:"none",conf:"Absent"}; }
+      if(Array.isArray(j)) return j.length?{st:"ok",conf:"Confirmé"}:{st:"none",conf:"Absent"};
+      if(typeof j.total_count==="number") return j.total_count>0?{st:"ok",conf:"Confirmé"}:{st:"none",conf:"Absent"};
+      if(j.error||j.errors||j.message==="Not Found"||j.detail) return {st:"none",conf:"Absent"};
+      return {st:"ok",conf:"Confirmé"};
+    }catch(e){ return code>=400?{st:"none",conf:"Absent"}:{st:"ok",conf:"Probable"}; }
+  }
+  if(mode==="bsky"){
+    try{
+      const j=JSON.parse(body), a=j.actors||[], u=norm(user);
+      const hit=a.some(x=>{ const h=norm(String(x.handle||"")); const local=h.split(".")[0];
+        return local===u||h.indexOf(u+".")===0||norm(String(x.displayName||""))===u; });
+      return hit?{st:"ok",conf:"Confirmé"}:{st:"none",conf:"Absent"};
+    }catch(e){ return {st:"blocked",conf:"CORS"}; }
+  }
+  if(mode==="xml0"){
+    if(code>=400) return {st:"none",conf:"Absent"};
+    return /<user[\s>]/i.test(body)?{st:"ok",conf:"Confirmé"}:{st:"none",conf:"Absent"};
+  }
+  if(code===404||code===410||code===451) return {st:"none",conf:"Absent"};
+  if(code===401||code===403||code===429||code===999||code>=500) return {st:"blocked",conf:"Anti-robot"};
+  if(WALL.test(low)) return {st:"blocked",conf:"Mur anti-robot"};
+  if(s[3]&&low.includes(String(s[3]).toLowerCase())) return {st:"none",conf:"Absent"};
+  if(code>=400) return {st:"none",conf:"Absent"};
+  if(body.length<200) return {st:"blocked",conf:"Réponse vide"};
+  return s[3]?{st:"ok",conf:"Confirmé"}:{st:"ok",conf:"Probable"};
+}
+
+async function checkSite(s,username){
+  const url=s[1].replace(/\{u\}/g, uenc(username));
+  const p=await probe(url);
+  const r=classify(s,p,username);
+  return {url, st:r.st, conf:r.conf, name:s[0], cat:s[2]};
+}
+
+/* --- analyse d'un numéro ---------------------------------------- */
+function parsePhone(raw){
+  let s=String(raw||"").replace(/[^\d+]/g,"").replace(/^\+/,"");
+  if(!s) return null;
+  let assumedFR=false;
+  if(s.indexOf("00")===0) s=s.slice(2);                     /* préfixe international 00 */
+  else if(s.charAt(0)==="0"&&(s.length===10||s.length===9)){ /* format national français 0… */
+    s="33"+s.slice(1); assumedFR=true;
+  }
+  const sorted=COUNTRIES.slice().sort((a,b)=>b[0].length-a[0].length);
+  let cc=null;
+  for(const c of sorted){ if(s.indexOf(c[0].slice(1))===0){ cc=c; break; } }
+  if(!cc) return {raw:raw, cc:null, ccFull:"", country:"Indéterminé", e164:"+"+s, national:s, disp:s,
+                  valid:false, type:"Indéterminé", zone:"—", note:"Indicatif pays non reconnu.", len:s.length};
+  let n=s.slice(cc[0].length-1).replace(/\D/g,"");
+  if(cc[1]==="FR"&&n.length===10&&n.charAt(0)==="0") n=n.slice(1);
+  let valid=true, type="—", zone="—", note="";
+  if(assumedFR) note="Format national interprété comme français (0…). ";
+  if(cc[1]==="FR"){
+    note+="Portabilité : l'opérateur d'origine n'est pas déductible du numéro.";
+    if(n.length===9){
+      const k=n.charAt(0);
+      if(k==="6"||k==="7") type="Mobile";
+      else if(k>="1"&&k<="5"){ type="Fixe géographique"; zone={"1":"Île-de-France","2":"Hauts-de-France · Normandie · Pays de la Loire","3":"Grand Est · Bourgogne-Franche-Comté","4":"Auvergne-Rhône-Alpes · Provence","5":"Nouvelle-Aquitaine · Occitanie"}[k]||"—"; }
+      else if(k==="9") type="VoIP / fixe non géographique";
+      else if(k==="8"){
+        const p=n.slice(0,3);
+        if(p==="800") type="Numéro vert (gratuit)";
+        else if(["802","804","806","809"].indexOf(p)>=0) type="Surtaxé";
+        else type="Service à valeur ajoutée";
+      }
+      else valid=false;
+    } else if(n.length===4||n.length===3){ type="Numéro court (service)"; }
+    else if(n.length<=2){ type="Service d'urgence / appel court"; }
+    else valid=false;
+  } else {
+    if(n.length<6||n.length>15) valid=false;
+    type = n.length>=10 ? "Ligne nationale / mobile" : "Ligne nationale";
+    note="Le type exact de ligne dépend du plan de numérotation national.";
+  }
+  const code=cc[0].slice(1);
+  const e164="+"+code+n;
+  const fr=(cc[1]==="FR");
+  const national=fr?("0"+n):n;
+  return {
+    raw:raw, cc:cc[1], ccFull:cc[0], country:cc[2],
+    e164:e164, national:national,
+    disp:fr?(national.replace(/(\d{2})(?=\d)/g,"$1 ")):n,
+    type:type, zone:zone, valid:valid, note:note, len:n.length
+  };
+}
+
+/* --- analyse d'un e-mail ---------------------------------------- */
+const ROLES=["admin","administrator","contact","info","support","sales","marketing","no-reply","noreply","abuse","postmaster","webmaster","hostmaster","billing","jobs","hr","press","bonjour","service"];
+function analyzeEmail(mail){
+  const m=String(mail||"").trim();
+  const re=/^([A-Za-z0-9._%+\-]+)@([A-Za-z0-9.\-]+)\.([A-Za-z]{2,})$/;
+  const mt=re.exec(m);
+  if(!mt) return {valid:false, raw:m};
+  const local=mt[1], domain=mt[2]+"."+mt[3], dom=mt[2]+"."+mt[3];
+  const provider=MAILPROV.find(p=>p[0]===dom.toLowerCase());
+  const disposable=DISPOS.some(d=>dom.toLowerCase()===d||dom.toLowerCase().endsWith("."+d));
+  const role=ROLES.some(r=>local.toLowerCase()===r||local.toLowerCase().startsWith(r+".")||local.toLowerCase().startsWith(r+"_"));
+  const dotted=local.includes("."), plus=local.includes("+");
+  const hash=md5(m.toLowerCase().trim());
+  return {
+    valid:true, raw:m, local:local, domain:dom, tld:mt[3],
+    provider:provider?provider[1]:"Fournisseur non répertorié",
+    mx:provider?provider[2]:"MX non déduit (fournisseur hors catalogue)",
+    disposable:disposable, role:role, dotted:dotted, plus:plus,
+    hash:hash, gravatar:"https://gravatar.com/"+hash,
+    shape:disposable?"Adresse jetable":role?"Boîte de rôle":provider?"Boîte personnelle":"Boîte non répertoriée"
+  };
+}
+
+/* --- construction d'un résultat ---------------------------------- */
+function it(cat,label,value,meta,st,conf,url){
+  return {cat:cat,label:label,value:value==null?"":String(value),meta:meta||"",st:st||"info",conf:conf||"",url:url||""};
+}
+function newRun(mode,q){ return {id:"r"+Date.now()+Math.random().toString(36).slice(2,6), mode:mode, ts:Date.now(), q:q, items:[]}; }
+
+/* ============================================================
+   2.1 MODULES DE RECHERCHE
+   ============================================================ */
+
+async function runUsername(v,onProg){
+  const run=newRun("username",v.pseudo);
+  const user=String(v.pseudo||"").trim().replace(/^@/,"");
+  if(!user){ run.items.push(it("pseudo","Pseudo manquant","—","saisir un pseudo","warn","Erreur")); return run; }
+  run.items.push(it("pseudo","Identifiant cible","@"+user,"balayage du catalogue","info","Requête"));
+  run.items.push(it("pseudo","Catalogue embarqué",SITES.length+" sites","portage JS de Sherlock","info","Moteur"));
+  let list=SITES;
+  if(v.cat&&v.cat!=="all") list=SITES.filter(s=>s[2]===v.cat);
+  run.items.push(it("pseudo","Périmètre",list.length+" sites","catégorie : "+(v.cat||"all"),"info","Filtre"));
+
+  const done={n:0,total:list.length,ok:0,none:0,blocked:0,link:0};
+  const results=await pool(list,7,async(s)=>{
+    const r=await checkSite(s,user);
+    done.n++;
+    if(r.st==="ok")done.ok++; else if(r.st==="none")done.none++; else if(r.st==="blocked")done.blocked++; else done.link++;
+    if(onProg) onProg(done);
+    return r;
+  });
+
+  results.forEach(r=>{
+    if(r.st==="link"){
+      run.items.push(it("pseudo",r.name,"—","ouverture directe (non vérifiable par le navigateur)","link","Lien",r.url));
+    } else if(r.st==="ok"){
+      run.items.push(it("pseudo",r.name,"@"+user,"trouvé · "+r.conf,"ok",r.conf,r.url));
+    } else if(r.st==="none"){
+      run.items.push(it("pseudo",r.name,"absent","compte non trouvé","none","Absent",r.url));
+    } else {
+      run.items.push(it("pseudo",r.name,"bloqué",r.conf+" · ouvrir manuellement","blocked",r.conf,r.url));
+    }
+  });
+  run.items.push(it("pseudo","Synthèse",done.ok+" trouvé(s) · "+done.none+" absent(s)",done.blocked+" non vérifiable(s) · "+done.link+" lien(s) seul(s)",
+    done.ok?"ok":"info","Bilan"));
+  return run;
+}
+
+function runIdentity(v){
+  const run=newRun("identity",[v.prenom,v.nom].filter(Boolean).join(" ")||v.pseudo||"—");
+  const pre=String(v.prenom||"").trim(), nom=String(v.nom||"").trim();
+  const full=[pre,nom].filter(Boolean).join(" ");
+  const ville=String(v.ville||"").trim(), pays=String(v.pays||"").trim(), pseudo=String(v.pseudo||"").trim();
+
+  if(!full&&!pseudo){ run.items.push(it("identite","Critère manquant","—","renseigner un nom, un prénom ou un pseudo","warn","Erreur")); return run; }
+
+  if(full){
+    const init=(pre.charAt(0)+nom.charAt(0)).toUpperCase();
+    const variants=[];
+    if(pre) variants.push(title(pre));
+    if(nom) variants.push(title(nom));
+    const forms=[full, title(full), norm(full), ascii(full),
+      (nom+" "+pre).trim(), pre+" "+nom].filter((x,i,a)=>x&&a.indexOf(x)===i);
+    run.items.push(it("identite","Identité recherchée",full,"requête principale","info","Source"));
+    run.items.push(it("identite","Normalisation",norm(full),"forme ASCII : "+ascii(full),"info","Normalisé"));
+    run.items.push(it("identite","Initiales",init,"initiales du prénom et du nom","info","Dérivé"));
+    forms.slice(0,6).forEach((f,i)=>run.items.push(it("identite","Variante "+(i+1),f,i===0?"forme d'origine":"forme de saisie alternative","info","Variante")));
+    if(ville) run.items.push(it("adresse","Zone géographique",ville,"filtre de localité appliqué","ok","Confirmé"));
+    if(pays) run.items.push(it("adresse","Pays",pays,"contexte pays","info","Contexte"));
+    run.items.push(it("autre","Requête recommandée",'"'+full+'"'+(ville?" "+ville:""),'expression exacte — base de tout recoupement',"ok","Méthode",
+      "https://www.google.com/search?q="+uenc('"'+full+'"'+(ville?" "+ville:""))));
+  }
+  if(pseudo){
+    run.items.push(it("pseudo","Pseudo associé","@"+pseudo.replace(/^@/,""),"à balayer dans le module Pseudos","info","Croisement"));
+    run.items.push(it("pseudo","Ouvrir le module","Pseudos · Sherlock","exécutez le balayage complet des comptes","info","Action"));
+  }
+
+  SOCIALS.forEach(s=>{
+    const q=[full,ville].filter(Boolean).join(" ")||pseudo;
+    if(!q) return;
+    run.items.push(it("social",s[0],q,"recherche publique · "+s[2],"link","Ouvrir",s[1].replace(/\{q\}/g,uenc(q))));
+  });
+
+  DIRS.forEach(d=>{
+    const q=full||pseudo;
+    if(!q) return;
+    run.items.push(it("adresse",d.n,q,d.k==="dork"?"requête ciblée sur l'index public":"accès direct au formulaire",
+      "link","Ouvrir",d.u.replace(/\{q\}/g,uenc(d.k==="direct"?q:q)).replace(/\{ville\}/g,uenc(ville||""))));
+  });
+
+  DORKS.forEach(dk=>{
+    const q=full||pseudo;
+    if(!q) return;
+    const query=dk[1].replace(/\{q\}/g,q);
+    run.items.push(it("autre","Dork · "+dk[0],query,"opérateur de recherche publique","link","Ouvrir",
+      "https://www.google.com/search?q="+uenc(query)));
+  });
+
+  if(pseudo){
+    run.items.push(it("autre","Recoupement suggéré","Croisement","reliez le pseudo à l'identité dans le module Croiser","info","Action"));
+  }
+  return run;
+}
+
+async function runPhone(v,onProg){
+  const run=newRun("phone",v.numero);
+  const p=parsePhone(v.numero);
+  if(!p){ run.items.push(it("contact","Numéro manquant","—","saisir un numéro","warn","Erreur")); return run; }
+  if(!p.valid){
+    run.items.push(it("contact","Format",v.numero,"numéro non conforme au plan national détecté","warn","Invalide"));
+  }
+  run.items.push(it("contact","Numéro saisi",String(v.numero).trim(),"forme brute","info","Source"));
+  if(p.cc){
+    run.items.push(it("contact","Format E.164",p.e164,"standard international","ok","Confirmé"));
+    run.items.push(it("contact","Affichage",p.disp||p.national,"forme locale","info","Normalisé"));
+    run.items.push(it("contact","Indicatif pays",p.ccFull+" ("+p.cc+")",p.country,"ok","Confirmé"));
+    run.items.push(it("contact","Type de ligne",p.type,p.zone!=="—"?("zone : "+p.zone):"plan national","ok","Confirmé"));
+    run.items.push(it("contact","Longueur nationale",p.len+" chiffres",p.note,"info","Analyse"));
+    if(p.cc==="FR"){
+      run.items.push(it("contact","Opérateur","non déductible","la portabilité masque l'opérateur d'origine","none","Limité"));
+      if(/^0[67]/.test(p.national)) run.items.push(it("contact","Plage","mobile 06 / 07","abonnement mobile individuel","ok","Confirmé"));
+      else if(/^[1-5]/.test(p.national)) run.items.push(it("contact","Plage","fixe géographique","ligne fixe rattachée à une zone","ok","Confirmé"));
+    }
+  }
+  const q=p.national||String(v.numero).trim();
+  const ville=String(v.ville||"").trim();
+  const rev=[
+    ["Pages Jaunes — annuaire inversé","https://www.google.com/search?q="+uenc('site:pagesjaunes.fr "'+q+'"'),"France"],
+    ["Pages Blanches — particulier","https://www.google.com/search?q="+uenc('site:pagesjaunes.fr/pagesblanches "'+q+'"'),"France"],
+    ["118000 — annuaire inversé","https://www.google.com/search?q="+uenc('site:annuaire.118000.fr "'+q+'"'),"France"],
+    ["118200 — particuliers","https://www.google.com/search?q="+uenc('site:118200.fr "'+q+'"'),"France"],
+    ["118712 — reverse lookup","https://www.google.com/search?q="+uenc('site:118712.fr "'+q+'"'),"France"],
+    ["33700 — professionnel","https://www.google.com/search?q="+uenc('site:33700.fr "'+q+'"'),"France"],
+    ["Google — expression exacte","https://www.google.com/search?q="+uenc('"'+q+'"'),"Monde"],
+    ["Bing — expression exacte","https://www.bing.com/search?q="+uenc('"'+q+'"'),"Monde"],
+    ["DuckDuckGo","https://html.duckduckgo.com/html/?q="+uenc('"'+q+'"'),"Monde"],
+    ["Yandex","https://yandex.com/search/?text="+uenc('"'+q+'"'),"Monde"],
+    ["Whitepages (US) — reverse","https://www.whitepages.com/phone/"+uenc(q.replace(/\s/g,"")),"Monde"],
+    ["Tellows — signalements publics","https://www.tellows.fr/num/"+uenc(q.replace(/\s/g,"")),"France"],
+    ["33700 — appel indésirable","https://www.33700.fr/recherche/"+uenc(q.replace(/\s/g,"")),"France"]
+  ];
+  rev.forEach(r=>run.items.push(it("adresse",r[0],q,"annuaire inversé · "+r[2],"link","Ouvrir",r[1])));
+  if(ville) run.items.push(it("adresse","Localité associée",ville,"affiner l'annuaire inversé","info","Contexte"));
+
+  ['"'+q+'" "tél"','"'+q+'" contact','"'+q+'" after:2021-01-01'].forEach((dk,i)=>{
+    run.items.push(it("autre","Dork "+(i+1),dk,"indexation publique du numéro","link","Ouvrir",
+      "https://www.google.com/search?q="+uenc(dk)));
+  });
+  run.items.push(it("autre","Limite","aucune base d'appels","VIGIE n'accède ni aux CDR ni aux opérateurs","none","Limité"));
+  if(onProg) onProg({n:1,total:1,ok:1});
+  return run;
+}
+
+async function runEmail(v,onProg){
+  const run=newRun("email",v.email);
+  const a=analyzeEmail(v.email);
+  if(!a.valid){ run.items.push(it("contact","Syntaxe",v.email,"adresse non conforme au format RFC 5322","warn","Invalide")); return run; }
+  run.items.push(it("contact","Adresse",a.raw,"forme complète","info","Source"));
+  run.items.push(it("contact","Syntaxe","valide","local-part + domaine + TLD","ok","Confirmé"));
+  run.items.push(it("contact","Identifiant local",a.local,"utilisable comme pseudo","ok","Confirmé"));
+  run.items.push(it("contact","Domaine",a.domain,"TLD ."+a.tld,"ok","Confirmé"));
+  run.items.push(it("contact","Fournisseur",a.provider,a.mx,"ok","Confirmé"));
+  run.items.push(it("contact","Type de boîte",a.shape,a.disposable?"domaine à usage unique détecté":a.role?"compte de rôle, rarement personnel":"usage personnel probable",
+    a.disposable?"warn":"ok",a.disposable?"Alerte":"Confirmé"));
+  if(a.plus) run.items.push(it("contact","Adressage par balise","+suffixe","filtre d'origine conservé par le fournisseur","info","Détail"));
+  if(a.dotted) run.items.push(it("contact","Point dans le local-part","présent","les variantes doivent être testées séparément","info","Détail"));
+  run.items.push(it("contact","Empreinte MD5",a.hash,"base de l'avatar Gravatar","info","Hash"));
+  run.items.push(it("contact","Gravatar",a.gravatar,"avatar public lié à l'adresse","link","Ouvrir",a.gravatar));
+
+  /* vérifications en direct (CORS autorisé par ces API) */
+  try{
+    const r=await fetchWithTimeout("https://en.gravatar.com/"+a.hash+".json",{mode:"cors"},7000);
+    const j=await r.json();
+    const entry=(j&&j.entry&&j.entry[0])||null;
+    if(entry) run.items.push(it("contact","Profil Gravatar",entry.displayName||entry.preferredUsername||"profil public","avatar public publié · confirmé","ok","Confirmé",a.gravatar));
+    else run.items.push(it("contact","Profil Gravatar","aucun","aucun avatar public rattaché","none","Absent",a.gravatar));
+  }catch(e){ run.items.push(it("contact","Profil Gravatar","non vérifiable","requête bloquée par le navigateur (CORS)","blocked","CORS",a.gravatar)); }
+
+  const local=String(v.user||"").trim()||a.local;
+  try{
+    const r=await fetchWithTimeout("https://api.github.com/users/"+uenc(local),{mode:"cors"},7000);
+    if(r.status===200){ const j=await r.json();
+      run.items.push(it("pseudo","GitHub · "+(j.login||local),"@"+(j.login||local),(j.name?j.name+" · ":"")+(j.public_repos||0)+" dépôts publics","ok","Confirmé",j.html_url));
+    } else if(r.status===404) run.items.push(it("pseudo","GitHub · "+local,"absent","aucun compte public homonyme","none","Absent","https://github.com/"+uenc(local)));
+    else run.items.push(it("pseudo","GitHub · "+local,"non vérifiable","réponse "+r.status,"blocked","Refus","https://github.com/"+uenc(local)));
+  }catch(e){ run.items.push(it("pseudo","GitHub · "+local,"non vérifiable","CORS — ouvrir manuellement","blocked","CORS","https://github.com/"+local)); }
+
+  run.items.push(it("pseudo","Identifiant suggéré",local,"à balayer dans le module Pseudos","info","Croisement"));
+  run.items.push(it("social","Recherche exacte",a.raw,"indexation publique de l'adresse","link","Ouvrir",
+    "https://www.google.com/search?q="+uenc('"'+a.raw+'"')));
+  run.items.push(it("social","GitHub — code","@"+local,"adresses publiques dans les dépôts","link","Ouvrir",
+    "https://github.com/search?q="+uenc(a.raw)+"&type=code"));
+  run.items.push(it("social","DuckDuckGo",a.raw,"index non personnalisé","link","Ouvrir",
+    "https://html.duckduckgo.com/html/?q="+uenc('"'+a.raw+'"')));
+  run.items.push(it("social","Yandex",a.raw,"second index public","link","Ouvrir",
+    "https://yandex.com/search/?text="+uenc('"'+a.raw+'"')));
+  run.items.push(it("autre","EmailRep",a.raw,"fiche de réputation publique","link","Ouvrir","https://emailrep.io/"+uenc(a.raw)));
+  run.items.push(it("autre","Have I Been Pwned",a.raw,"vérification personnelle — saisie manuelle requise","link","Ouvrir","https://haveibeenpwned.com/account/"+uenc(a.raw)));
+  run.items.push(it("autre","Hunter — format",a.raw,"format d'adresse public de l'entreprise","link","Ouvrir","https://hunter.io/free-email-finder/"+uenc(a.raw)));
+  run.items.push(it("autre","Limite","aucune interception","VIGIE ne lit ni ne stocke de correspondance","none","Limité"));
+  if(onProg) onProg({n:1,total:1,ok:1});
+  return run;
+}
+
+async function runDirectory(v,onProg){
+  const run=newRun("directory",[v.nom,v.prenom].filter(Boolean).join(" ")||v.numero||"—");
+  const nom=String(v.nom||"").trim(), pre=String(v.prenom||"").trim(), ville=String(v.ville||"").trim();
+  const met=String(v.metier||"").trim(), tel=String(v.numero||"").trim();
+  const full=[pre,nom].filter(Boolean).join(" ");
+  const who=[nom,pre].filter(Boolean).join(" ");
+  if(!full&&!tel&&!met){ run.items.push(it("adresse","Critère manquant","—","nom, numéro ou profession","warn","Erreur")); return run; }
+
+  if(full){
+    run.items.push(it("identite","Identité recherchée · annuaire",full,"nom + prénom — point de corrélation","ok","Confirmé"));
+    run.items.push(it("identite","Requête annuaire",[who,ville].filter(Boolean).join(" · "),"nom + prénom + localité","ok","Confirmé"));
+    run.items.push(it("identite","Normalisation",norm(who),"forme insensible aux accents","info","Normalisé"));
+    run.items.push(it("identite","Homonymie","à confirmer","sans date de naissance ni rue, un nom seul ne suffit pas","none","Limité"));
+    if(!ville) run.items.push(it("identite","Avis","ville manquante","les noms courants produisent des centaines d'homonymes","warn","Conseil"));
+  }
+  if(met) run.items.push(it("autre","Profession",met,"filtre métier pour Pages Jaunes","info","Contexte"));
+
+  const q=[who,ville].filter(Boolean).join(" ")||who;
+  if(full||met){
+    DIRS.forEach(d=>{
+      let url=d.u.replace(/\{q\}/g,uenc(q||(who||""))).replace(/\{ville\}/g,uenc(ville||""));
+      run.items.push(it("adresse",d.n,q,d.k==="dork"?"requête ciblée sur l'index public":"accès direct au formulaire",
+        "link","Ouvrir",url));
+    });
+    SOCIALS.slice(0,10).forEach(s=>{
+      run.items.push(it("social",s[0],q,"recoupement social","link","Ouvrir",s[1].replace(/\{q\}/g,uenc(q))));
+    });
+  }
+  if(tel){
+    const p=parsePhone(tel);
+    const num=p?(p.national||p.e164):tel;
+    run.items.push(it("contact","Numéro pour annuaire inversé",p?p.e164:tel,p?(p.type):"format brut",p&&p.valid?"ok":"warn",p&&p.valid?"Confirmé":"À vérifier"));
+    [
+      ["PagesJaunes — annuaire inversé",'site:pagesjaunes.fr "'+num+'"'],
+      ["PagesBlanches — particulier",'site:pagesjaunes.fr/pagesblanches "'+num+'"'],
+      ["118000 — reverse",'site:annuaire.118000.fr "'+num+'"'],
+      ["118200 — reverse",'site:118200.fr "'+num+'"'],
+      ["118712 — reverse",'site:118712.fr "'+num+'"']
+    ].forEach(r=>run.items.push(it("adresse",r[0],num,"recherche inversée par numéro","link","Ouvrir",
+      "https://www.google.com/search?q="+uenc(r[1]))));
+    run.items.push(it("adresse","PagesJaunes — pros",'site:pagesjaunes.fr "'+num+'"',"annuaire professionnel","link","Ouvrir",
+      "https://www.google.com/search?q="+uenc('site:pagesjaunes.fr "'+num+'"')));
+    run.items.push(it("autre","Expression exacte",'"'+num+'"',"index général","link","Ouvrir",
+      "https://www.google.com/search?q="+uenc('"'+num+'"')));
+  }
+  DORKS.slice(0,6).forEach(dk=>{
+    if(!full) return;
+    const query=dk[1].replace(/\{q\}/g,full);
+    run.items.push(it("autre","Dork · "+dk[0],query,"opérateur public","link","Ouvrir","https://www.google.com/search?q="+uenc(query)));
+  });
+  if(onProg) onProg({n:1,total:1,ok:1});
+  return run;
+}
+
+/* ============================================================
+   2.2 CROISEMENT MULTI-SOURCES
+   ============================================================ */
+const RE_EMAIL=/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[a-z]{2,}$/i;
+function collectEntities(){
+  const ents=new Map();
+  function push(key,kind,runId){
+    if(!key) return;
+    const k=kind+"::"+norm(key);
+    if(!ents.has(k)) ents.set(k,{key:String(key).trim(),kind:kind,count:0,runs:new Set()});
+    const e=ents.get(k); e.count++; e.runs.add(runId);
+  }
+  state.runs.filter(r=>r.mode!=="cross").forEach(r=>{
+    (r.items||[]).forEach(i=>{
+      const v=String(i.value||"").trim();
+      if(!v||i.st==="link"||i.st==="blocked"||i.st==="warn") return;
+      const digits=v.replace(/\D/g,"");
+      if(RE_EMAIL.test(v)) { push(v,"email",r.id); return; }
+      if(digits.length>=8&&/^\+?[\d\s.()+-]+$/.test(v)&&!/[a-z]/i.test(v)) { push(v.replace(/[\s.()+-]/g,""),"tel",r.id); return; }
+      if(i.cat==="pseudo"&&/^@/.test(v)) { push(v.replace(/^@/,""),"pseudo",r.id); return; }
+      if(i.label==="Identifiant cible"||i.label==="Identifiant local"||i.label==="Identifiant suggéré"||i.label==="Pseudo associé") {
+        push(v.replace(/^@/,""),"pseudo",r.id); return; }
+      if(i.cat==="identite"&&(i.label==="Identité recherchée"||i.label==="Identité recherchée · annuaire")) { push(v,"nom",r.id); return; }
+      if(i.cat==="identite"&&i.label==="Zone géographique") { push(v,"ville",r.id); return; }
+      if(i.cat==="adresse"&&i.label==="Zone géographique") { push(v,"ville",r.id); return; }
+    });
+  });
+  return Array.from(ents.values()).filter(e=>e.count>0);
+}
+
+function crossAnalysis(){
+  const runs=state.runs.filter(r=>r.mode!=="cross");
+  const ents=collectEntities();
+  const srcs=new Set();
+  runs.forEach(r=>(r.items||[]).forEach(i=>{ if(i.url) srcs.add(i.url); }));
+  let ok=0,blocked=0,none=0,link=0,total=0;
+  runs.forEach(r=>(r.items||[]).forEach(i=>{ total++; if(i.st==="ok")ok++; else if(i.st==="blocked")blocked++; else if(i.st==="none")none++; else if(i.st==="link")link++; }));
+
+  const overlaps=[];
+  ents.forEach(e=>{
+    if(e.runs.size>1||e.count>1) overlaps.push({k:e.key,kind:e.kind,n:e.count,runs:e.runs.size});
+  });
+  overlaps.sort((a,b)=>(b.runs-a.runs)||(b.n-a.n));
+
+  /* matrice identifiant × module */
+  const modules=[];
+  runs.forEach(r=>{ if(modules.indexOf(r.mode)<0) modules.push(r.mode); });
+  const matrix=ents.slice().sort((a,b)=>(b.runs.size-a.runs.size)||(b.count-a.count)).slice(0,40).map(e=>({
+    key:e.key, kind:e.kind,
+    cells:modules.map(m=>{
+      let n=0; runs.forEach(r=>{ if(r.mode===m&&e.runs.has(r.id)) n++; }); return n;
+    }),
+    total:e.count
+  }));
+
+  let score=0;
+  if(runs.length) score += Math.min(28, runs.length*7);
+  score += Math.min(30, overlaps.length*6);
+  score += Math.min(24, Math.round((srcs.size/120)*24));
+  score += Math.min(18, Math.round((ok/Math.max(1,total))*18));
+  score=Math.max(0,Math.min(100,Math.round(score)));
+  const label = !runs.length?"aucune donnée":score<25?"corrélation faible":score<50?"corrélation partielle":score<75?"corrélation solide":"corrélation forte";
+  return {runs:runs, ents:ents, srcs:srcs, ok:ok,none:none,blocked:blocked,link:link,total:total,
+          overlaps:overlaps, matrix:matrix, modules:modules, score:score, label:label};
+}
+/* ============================================================
+   3. RENDU
+   ============================================================ */
+function fmtTime(ts){ const d=new Date(ts);
+  return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+":"+String(d.getSeconds()).padStart(2,"0"); }
+
+function toast(type,title,msg){
+  const box=$("#toasts");
+  const el=document.createElement("div");
+  el.className="toast "+(type||"");
+  const ic=type==="ok"?"i-check":type==="warn"?"i-alert":type==="err"?"i-x":"i-bolt";
+  el.innerHTML='<svg><use href="#'+ic+'"/></svg><div><b>'+esc(title)+'</b><p>'+esc(msg||"")+'</p></div>';
+  box.appendChild(el);
+  setTimeout(()=>{ el.style.transition="opacity .3s, transform .3s"; el.style.opacity="0"; el.style.transform="translateX(20px)";
+    setTimeout(()=>el.remove(),320); },4200);
+}
+
+/* --- champs ------------------------------------------------------ */
+function renderFields(mode){
+  const m=MODES[mode]; if(!m) return;
+  $("#mTag").textContent="[ "+m.tag+" ]";
+  $("#mTitle").textContent=m.title;
+  $("#mDesc").textContent=m.desc;
+  $("#btnRunTxt").textContent=m.cta;
+  const f=$("#fields");
+  if(!m.fields.length){
+    f.innerHTML='<div class="f f--12"><span class="hint">Aucun champ à saisir — ce module agrège les recherches déjà effectuées dans la session.</span></div>';
+    return;
+  }
+  f.innerHTML=m.fields.map(fd=>{
+    const cls="f f--"+(fd.span||4);
+    if(fd.type==="select"){
+      return '<div class="'+cls+'"><label for="fld_'+fd.id+'">'+esc(fd.l)+'</label><select id="fld_'+fd.id+'" name="'+fd.id+'">'+
+        fd.opts.map(o=>'<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>').join("")+'</select></div>';
+    }
+    return '<div class="'+cls+'"><label for="fld_'+fd.id+'">'+esc(fd.l)+(fd.req?' <i>*</i>':'')+'</label>'+
+      '<input id="fld_'+fd.id+'" name="'+fd.id+'" type="text" placeholder="'+esc(fd.p||"")+'" '+(fd.req?'required':'')+' /></div>';
+  }).join("");
+}
+
+function readFields(){
+  const v={}; $$("#fields [name]").forEach(el=>{ v[el.name]=el.value; }); return v;
+}
+
+/* --- navigation -------------------------------------------------- */
+function setView(v){
+  state.view=v;
+  $$(".rail__b").forEach(b=>b.classList.toggle("on",b.dataset.view===v));
+  const isSearch=!!MODES[v];
+  $("#console").style.display=isSearch?"":"none";
+  $("#results").style.display=isSearch?"":"none";
+  $("#view-sources").classList.toggle("on",v==="sources");
+  $("#view-history").classList.toggle("on",v==="history");
+  if(isSearch) renderFields(v);
+  if(v==="sources") renderRepos($("#repoQ").value);
+  if(v==="history") renderHistory();
+  renderResults(); renderCtx();
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+/* --- résultats ---------------------------------------------------- */
+function visibleRuns(){
+  const own=state.runs.filter(r=>r.mode===state.view);
+  if(own.length) return own;
+  return state.runs.slice();
+}
+function matchesFilter(i){
+  const f=state.filter;
+  if(f.st!=="all"){
+    if(f.st==="link"){ if(i.st!=="link") return false; }
+    else if(i.st!==f.st) return false;
+  }
+  if(f.q){
+    const hay=(i.label+" "+i.value+" "+i.meta).toLowerCase();
+    if(hay.indexOf(f.q)<0) return false;
+  }
+  return true;
+}
+
+function rowHTML(i,delay){
+  const url=i.url?('<a class="row__go" href="'+esc(i.url)+'" target="_blank" rel="noopener noreferrer nofollow" title="Ouvrir la source publique"><svg><use href="#i-ext"/></svg></a>')
+                 :'<span class="row__go" aria-hidden="true"></span>';
+  const val=i.st==="ok"&&i.value?('<em>'+esc(i.value)+'</em>'):esc(i.value);
+  return '<div class="row" data-st="'+esc(i.st)+'" style="animation-delay:'+delay+'ms">'+
+    '<span class="row__st"></span>'+
+    '<span class="row__lb">'+esc(i.label)+'</span>'+
+    '<span class="row__vl">'+val+'</span>'+
+    '<span class="row__mt">'+esc(i.meta)+'</span>'+
+    '<span class="row__cf">'+esc(i.conf||ST_LABEL[i.st]||"—")+'</span>'+
+    url+'</div>';
+}
+
+function matrixHTML(x){
+  if(!x.modules.length) return "";
+  const head='<tr><th>Identifiant</th><th>Type</th>'+
+    x.modules.map(m=>'<th>'+esc(MODES[m]?MODES[m].tag:m)+'</th>').join("")+
+    '<th>Total</th></tr>';
+  const rows=x.matrix.map(r=>{
+    const cells=r.cells.map(n=>{
+      const lvl=n===0?"h0":n===1?"h1":n===2?"h2":"h3";
+      return '<td><span class="cell '+lvl+'">'+n+'</span></td>';
+    }).join("");
+    return '<tr><td class="id"><b>'+esc(r.key)+'</b></td><td class="id" style="color:var(--tx3)">'+esc(r.kind)+'</td>'+cells+
+      '<td><span class="cell '+(r.total>2?"h3":r.total>1?"h2":"h1")+'">'+r.total+'</span></td></tr>';
+  }).join("");
+  const ovl=x.overlaps.length?('<div class="grp"><div class="grp__h"><svg><use href="#i-merge"/></svg><h3>Chevauchements</h3>'+
+      '<span class="grp__n">'+x.overlaps.length+'</span><div class="grp__meter"><i style="width:'+Math.min(100,x.overlaps.length*8)+'%"></i></div></div>'+
+      '<div style="padding:14px 18px"><div class="ovl">'+
+      x.overlaps.slice(0,8).map(o=>'<div class="ovl__i"><b>'+esc(o.k)+'</b><p>type '+esc(o.kind)+' · retrouvé '+o.n+' fois dans la session</p>'+
+        '<div class="bar"><i style="width:'+Math.min(100,o.n*20)+'%"></i></div></div>').join("")+
+      '</div></div></div>') : '<div class="grp"><div style="padding:20px 18px" class="hint">Aucun chevauchement pour l’instant — croisez au moins deux identifiants différents.</div></div>';
+  return '<div class="grp"><div class="grp__h"><svg><use href="#i-list"/></svg><h3>Matrice identifiant × module</h3>'+
+    '<span class="grp__n">'+x.matrix.length+' lignes</span></div>'+
+    '<div class="xwrap"><table class="xtab"><thead>'+head+'</thead><tbody>'+rows+'</tbody></table></div></div>'+ovl;
+}
+
+function renderResults(){
+  const body=$("#rbody");
+  const runs=visibleRuns();
+  const items=[]; runs.forEach(r=>(r.items||[]).forEach(i=>items.push(i)));
+  const shown=items.filter(matchesFilter);
+
+  const ok=items.filter(i=>i.st==="ok").length;
+  const blocked=items.filter(i=>i.st==="blocked").length;
+  const urls=new Set(); items.forEach(i=>{ if(i.url) urls.add(i.url); });
+  $("#sRuns").textContent=state.runs.length;
+  $("#sSrc").textContent=urls.size;
+  $("#sHit").textContent=ok;
+  $("#sBlk").textContent=blocked;
+  $("#sTime").textContent=state.runs.length?fmtTime(state.runs[state.runs.length-1].ts):"—";
+
+  if(!state.runs.length){
+    body.innerHTML='<div class="empty">'+
+      '<svg viewBox="0 0 120 120" fill="none" aria-hidden="true">'+
+      '<circle cx="60" cy="60" r="46" stroke="rgba(0,224,255,.35)" stroke-width="1.5"/>'+
+      '<circle cx="60" cy="60" r="28" stroke="rgba(124,92,255,.45)" stroke-width="1.5"/>'+
+      '<circle cx="60" cy="60" r="7" fill="#00e0ff"/>'+
+      '<path d="M60 4v22M60 94v22M4 60h22M94 60h22" stroke="rgba(0,224,255,.5)" stroke-width="1.5" stroke-linecap="round"/>'+
+      '<path d="M60 60 96 30" stroke="rgba(124,92,255,.7)" stroke-width="1.5" stroke-linecap="round"/>'+
+      '</svg>'+
+      '<h3>Console en veille — aucune recherche en cours</h3>'+
+      '<p>Saisissez un identifiant dans la barre ci-dessus, ou démarrez sur un exemple. Tout est calculé dans votre navigateur : rien n\'est envoyé à un serveur VIGIE.</p>'+
+      '<div class="starters">'+
+        '<button class="starter" data-starter="username">pseudo : jdupont</button>'+
+        '<button class="starter" data-starter="phone">+33 6 12 34 56 78</button>'+
+        '<button class="starter" data-starter="email">jean.dupont@gmail.com</button>'+
+        '<button class="starter" data-starter="identity">Jean Dupont · Lyon</button>'+
+      '</div></div>';
+    return;
+  }
+  if(!shown.length){
+    body.innerHTML='<div class="empty"><h3>Aucun résultat ne correspond au filtre</h3>'+
+      '<p>'+esc(items.length)+' élément(s) en mémoire — modifiez la recherche textuelle ou revenez à « Tous ».</p>'+
+      '<div class="starters"><button class="starter" data-reset="1">Réinitialiser les filtres</button></div></div>';
+    return;
+  }
+
+  let html="";
+  if(state.view==="cross") html+=matrixHTML(crossAnalysis());
+  if(state.view!=="cross" && state.runs.length && !state.runs.some(r=>r.mode===state.view)){
+    html+='<div class="grp"><div style="padding:11px 18px" class="hint">Affichage global : aucun résultat pour le module « '+esc(MODES[state.view]?MODES[state.view].tag:state.view)+' » pour l’instant.</div></div>';
+  }
+  let delay=0;
+  CAT_ORDER.forEach(cat=>{
+    const list=shown.filter(i=>i.cat===cat);
+    if(!list.length) return;
+    const good=list.filter(i=>i.st==="ok").length;
+    const pct=Math.round(good/list.length*100);
+    html+='<section class="grp" data-cat="'+cat+'">'+
+      '<div class="grp__h"><svg><use href="#'+CATS[cat].i+'"/></svg><h3>'+CATS[cat].l+'</h3>'+
+      '<span class="grp__n">'+list.length+'</span>'+
+      '<div class="grp__meter"><i style="width:'+pct+'%"></i></div>'+
+      '<button class="grp__t" data-collapse="1">réduire</button></div><div class="grp__rows">'+
+      list.map(i=>{ delay=Math.min(delay+14,420); return rowHTML(i,delay); }).join("")+
+      '</div></section>';
+  });
+  body.innerHTML=html;
+}
+
+/* --- rail de contexte -------------------------------------------- */
+function renderCtx(){
+  const x=crossAnalysis();
+  const arc=$("#gArc");
+  if(arc) arc.style.strokeDashoffset=String(151-Math.round(151*x.score/100));
+  $("#xScore").innerHTML=x.score+'<small>/100</small>';
+  $("#xLabel").textContent=x.label;
+  $("#xState").textContent=state.busy?"scan…":(state.runs.length?"actif":"idle");
+  $("#kIds").textContent=x.ents.length;
+  $("#kSrc").textContent=x.srcs.size;
+  $("#kOvl").textContent=x.overlaps.length;
+  $("#kOk").textContent=x.ok;
+  const box=$("#ovlList");
+  if(!x.overlaps.length){
+    box.innerHTML='<p class="hint">Lancez au moins deux recherches pour voir les recoupements.</p>';
+  } else {
+    box.innerHTML=x.overlaps.slice(0,5).map(o=>
+      '<div class="ovl__i"><b>'+esc(o.k)+'</b><p>'+esc(o.kind)+' · '+o.n+' occurrence(s)</p>'+
+      '<div class="bar"><i style="width:'+Math.min(100,o.n*20)+'%"></i></div></div>').join("");
+  }
+}
+
+/* --- sources / historique ------------------------------------------ */
+function renderRepos(q){
+  const term=norm(q||"");
+  const list=REPOS.filter(r=>!term||norm(r[0]+" "+r[2]+" "+r[3]+" "+r[4]).indexOf(term)>=0);
+  $("#repoCount").textContent=REPOS.length+" dépôts";
+  $("#repoTotal").textContent=REPOS.length;
+  $("#repoSp").textContent=REPOS.length;
+  $("#repoHint").textContent=list.length+" / "+REPOS.length+" résultats · ressources citées, aucune n’est exécutée à distance";
+  $("#repoList").innerHTML=list.map(r=>
+    '<div class="repo"><div class="repo__n"><i>'+esc(r[4])+'</i><b>'+esc(r[0])+'</b></div>'+
+    '<div class="repo__d">'+esc(r[3])+'</div>'+
+    '<div class="repo__c">'+esc(r[2])+'</div>'+
+    '<div class="repo__a"><a class="btn btn--sm" href="'+esc(r[1])+'" target="_blank" rel="noopener noreferrer">Ouvrir <svg><use href="#i-ext"/></svg></a></div></div>'
+  ).join("")||'<div class="empty"><h3>Aucun dépôt ne correspond</h3><p>Essayez « sherlock », « téléphone », « e-mail »…</p></div>';
+
+  $("#miniRepos").innerHTML=REPOS.slice(0,5).map(r=>
+    '<a href="'+esc(r[1])+'" target="_blank" rel="noopener noreferrer"><div><b>'+esc(r[0])+'</b><span>'+esc(r[2])+' · '+esc(r[4])+'</span></div>'+
+    '<svg><use href="#i-ext"/></svg></a>').join("");
+}
+
+function renderHistory(){
+  const box=$("#histList");
+  if(!state.runs.length){
+    box.innerHTML='<div class="empty"><h3>Historique vide</h3><p>Vos recherches restent dans ce navigateur, jamais sur un serveur.</p></div>';
+    return;
+  }
+  box.innerHTML=state.runs.slice().reverse().map(r=>{
+    const n=(r.items||[]).length, ok=(r.items||[]).filter(i=>i.st==="ok").length;
+    return '<div class="hrow"><span class="t">'+fmtTime(r.ts)+'</span>'+
+      '<span class="m">'+esc(MODES[r.mode]?MODES[r.mode].tag:r.mode)+'</span>'+
+      '<span class="q">'+esc(r.q)+'</span>'+
+      '<span class="c">'+ok+' / '+n+'</span>'+
+      '<button class="btn btn--sm" data-del="'+r.id+'">Effacer</button></div>';
+  }).join("");
+}
+
+function renderQueue(){
+  const q=$("#queue");
+  if(!state.queue.length){ q.innerHTML=""; return; }
+  q.innerHTML=state.queue.map((q2,i)=>
+    '<div class="qitem"><b>'+esc(MODES[q2.mode]?MODES[q2.mode].tag:q2.mode)+'</b><span>'+esc(q2.q)+'</span>'+
+    '<button class="x" data-qi="'+i+'" title="Retirer">×</button></div>').join("")+
+    '<div class="qitem" style="border-style:solid;justify-content:space-between">'+
+    '<span>'+state.queue.length+' recherche(s) en file</span>'+
+    '<button class="btn btn--primary btn--sm" id="btnRunQueue">Exécuter la file</button></div>';
+}
+
+/* --- export --------------------------------------------------------- */
+function download(name,mime,content){
+  const blob=new Blob([content],{type:mime+";charset=utf-8"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },400);
+}
+function exportData(kind){
+  if(!state.runs.length){ toast("warn","Rien à exporter","Lancez d’abord une recherche."); return; }
+  const x=crossAnalysis();
+  const stamp=new Date().toISOString().slice(0,19).replace(/[:T]/g,"-");
+  if(kind==="json"){
+    download("vigie-osint-"+stamp+".json","application/json",JSON.stringify({
+      outil:"VIGIE — console OSINT", genere:new Date().toISOString(),
+      avertissement:"Usage réservé à soi-même ou aux personnes ayant donné leur consentement. Sources strictement publiques, aucune donnée de fuite.",
+      indice_correlation:x.score, recherches:state.runs
+    },null,2));
+  } else if(kind==="md"){
+    let out="# VIGIE — relevé OSINT\n\n> Usage réservé à soi-même ou aux personnes consentantes · sources publiques uniquement.\n\n"+
+      "**Indice de corrélation :** "+x.score+"/100 ("+x.label+") · **recherches :** "+state.runs.length+
+      " · **sources :** "+x.srcs.size+" · **confirmés :** "+x.ok+"\n";
+    state.runs.forEach(r=>{
+      out+="\n## "+(MODES[r.mode]?MODES[r.mode].tag:r.mode)+" — "+r.q+" ("+fmtTime(r.ts)+")\n\n";
+      out+="| Catégorie | Élément | Valeur | État | Confiance |\n|---|---|---|---|---|\n";
+      (r.items||[]).forEach(i=>{
+        out+="| "+CATS[i.cat].l+" | "+String(i.label).replace(/\|/g,"/")+" | "+String(i.value).replace(/\|/g,"/")+" | "+(ST_LABEL[i.st]||i.st)+" | "+(i.conf||"—")+" |\n";
+      });
+    });
+    download("vigie-osint-"+stamp+".md","text/markdown",out);
+  } else {
+    let csv="module;horodatage;requete;categorie;element;valeur;etat;confiance;source\n";
+    state.runs.forEach(r=>(r.items||[]).forEach(i=>{
+      csv+=[ (MODES[r.mode]?MODES[r.mode].tag:r.mode), new Date(r.ts).toISOString(), '"'+String(r.q).replace(/"/g,'""')+'"',
+        CATS[i.cat].l, '"'+String(i.label).replace(/"/g,'""')+'"', '"'+String(i.value).replace(/"/g,'""')+'"',
+        ST_LABEL[i.st]||i.st, i.conf||"", i.url||"" ].join(";")+"\n";
+    }));
+    download("vigie-osint-"+stamp+".csv","text/csv","\uFEFF"+csv);
+  }
+  toast("ok","Export généré","Fichier "+kind.toUpperCase()+" téléchargé localement.");
+}
+
+/* --- barre de progression ------------------------------------------- */
+function setProg(done,total){
+  const p=$("#prog");
+  if(total<=0){ p.hidden=true; return; }
+  p.hidden=false; p.classList.remove("done");
+  p.firstElementChild.style.right=(100-Math.round(done/total*100))+"%";
+}
+function endProg(){
+  const p=$("#prog");
+  p.firstElementChild.style.right="0%";
+  p.classList.add("done");
+  setTimeout(()=>{ p.hidden=true; },900);
+}
+/* ============================================================
+   4. CROISEMENT SPÉCIFIQUE + EXÉCUTION
+   ============================================================ */
+function runCross(){
+  const x=crossAnalysis();
+  const run=newRun("cross","session · "+state.runs.length+" recherche(s)");
+  if(!state.runs.filter(r=>r.mode!=="cross").length){
+    run.items.push(it("autre","Aucune donnée","—","lancez d’abord une recherche dans un autre module","warn","Erreur"));
+    return run;
+  }
+  run.items.push(it("autre","Indice de corrélation",x.score+"/100",x.label,"ok","Score"));
+  run.items.push(it("autre","Recherches agrégées",String(x.runs.filter(r=>r.mode!=="cross").length),
+    x.modules.map(m=>MODES[m]?MODES[m].tag:m).join(" · "),"info","Portée"));
+  run.items.push(it("autre","Sources mobilisées",String(x.srcs.size),"URL publiques uniques touchées","ok","Confirmé"));
+  run.items.push(it("autre","Éléments confirmés",String(x.ok),"sur "+x.total+" éléments analysés","ok","Confirmé"));
+  run.items.push(it("autre","Non vérifiables",String(x.blocked),"CORS ou anti-robot — ouverture manuelle","blocked","Bloqué"));
+  run.items.push(it("autre","Absents",String(x.none),"comptes ou fiches introuvables","none","Absent"));
+  run.items.push(it("autre","Liens directs",String(x.link),"sources ouvertes sans vérification","info","Lien"));
+  run.items.push(it("autre","Chevauchements",String(x.overlaps.length),"identifiants retrouvés plusieurs fois","ok","Recoupé"));
+  x.overlaps.slice(0,15).forEach(o=>{
+    run.items.push(it("autre","Chevauchement · "+o.kind,o.k,"présent dans "+o.n+" résultat(s)","ok","Recoupé"));
+  });
+  x.ents.slice(0,30).forEach(e=>{
+    run.items.push(it("identite","Entité · "+e.kind,e.key,"occurrences : "+e.count+" · modules : "+e.runs.size,"info","Entité"));
+  });
+  return run;
+}
+
+function persist(){ try{ store.set("vigie.runs",state.runs.slice(-30)); }catch(e){} }
+
+async function execute(mode,values,internal){
+  if(state.busy&&!internal){ toast("warn","Balayage en cours","Attendez la fin du scan en progression."); return null; }
+  state.busy=true; renderCtx();
+  const btn=$("#btnRun"); if(btn) btn.disabled=true;
+  const onProg=mode==="username"?(d=>setProg(d.n,d.total)):null;
+  if(onProg) setProg(0,1);
+  let run=null;
+  try{
+    if(mode==="username") run=await runUsername(values,onProg);
+    else if(mode==="phone") run=await runPhone(values,onProg);
+    else if(mode==="email") run=await runEmail(values,onProg);
+    else if(mode==="directory") run=await runDirectory(values,onProg);
+    else if(mode==="cross") run=runCross();
+    else run=runIdentity(values);
+  }catch(e){
+    toast("err","Erreur d exécution",String((e&&e.message)||e));
+  }
+  endProg();
+  state.busy=false; if(btn) btn.disabled=false;
+  if(!run) { renderCtx(); return null; }
+  state.runs.push(run);
+  if(state.runs.length>30) state.runs=state.runs.slice(-30);
+  persist();
+  if(state.view!==mode) setView(mode); else { renderResults(); renderCtx(); }
+  const good=(run.items||[]).filter(i=>i.st==="ok").length;
+  toast("ok",(MODES[mode]?MODES[mode].tag:mode)+" — terminé",
+        (run.items||[]).length+" éléments · "+good+" confirmé(s) · "+run.q);
+  return run;
+}
+
+async function executeQueue(){
+  if(!state.queue.length) return;
+  const items=state.queue.slice();
+  state.queue=[]; renderQueue();
+  for(const q2 of items){
+    await execute(q2.mode,q2.values,true);
+    await new Promise(r=>setTimeout(r,120));
+  }
+  toast("ok","File exécutée",items.length+" recherche(s) traitée(s) séquentiellement.");
+}
+
+/* ============================================================
+   5. ÉVÉNEMENTS & AMORÇAGE
+   ============================================================ */
+state.runs=(store.get("vigie.runs",[])||[]).filter(r=>r&&r.mode&&Array.isArray(r.items));
+state.relay=store.get("vigie.relay",false);
+
+const PAL_ITEMS=()=>[
+  ...Object.keys(MODES).map(k=>({t:MODES[k].title,s:MODES[k].tag,i:"i-bolt",run:()=>setView(k)})),
+  {t:"Voir les dépôts open source intégrés",s:"SOURCES",i:"i-box",run:()=>setView("sources")},
+  {t:"Historique local",s:"HISTORIQUE",i:"i-clock",run:()=>setView("history")},
+  {t:"Exemple — balayage de pseudos",s:"DÉMO",i:"i-hash",run:()=>{ setView("username");
+      const el=$("#fld_pseudo"); if(el) el.value="jdupont"; execute("username",{pseudo:"jdupont",cat:"all"}); }},
+  {t:"Exemple — analyse d un numéro",s:"DÉMO",i:"i-phone",run:()=>{ setView("phone");
+      const el=$("#fld_numero"); if(el) el.value="+33 6 12 34 56 78"; execute("phone",{numero:"+33 6 12 34 56 78",ville:"Lyon"}); }},
+  {t:"Exemple — analyse d un e-mail",s:"DÉMO",i:"i-mail",run:()=>{ setView("email");
+      const el=$("#fld_email"); if(el) el.value="jean.dupont@gmail.com";
+      execute("email",{email:"jean.dupont@gmail.com",user:"jean.dupont"}); }},
+  {t:"Exemple — identité complète",s:"DÉMO",i:"i-user",run:()=>{ setView("identity");
+      const p=$("#fld_prenom"),n=$("#fld_nom"),v=$("#fld_ville");
+      if(p)p.value="Jean"; if(n)n.value="Dupont"; if(v)v.value="Lyon";
+      execute("identity",{prenom:"Jean",nom:"Dupont",ville:"Lyon",pseudo:"",pays:"France"}); }},
+  {t:"Exporter en JSON",s:"EXPORT",i:"i-dl",run:()=>exportData("json")},
+  {t:"Basculer le relais CORS",s:"RÉSEAU",i:"i-globe",run:()=>toggleRelay()},
+  {t:"Avis d utilisation",s:"LÉGAL",i:"i-shield",run:()=>openGate()},
+  {t:"Vider l historique local",s:"MAINTENANCE",i:"i-trash",run:()=>clearAll()}
+];
+let palSel=0;
+function renderPal(){
+  const term=norm($("#palIn").value);
+  const list=PAL_ITEMS().filter(p=>!term||norm(p.t+" "+p.s).indexOf(term)>=0);
+  palSel=Math.min(palSel,Math.max(0,list.length-1));
+  $("#palList").innerHTML=list.map((p,i)=>
+    '<div class="pal__i'+(i===palSel?" sel":"")+'" data-pal="'+i+'"><svg><use href="#'+p.i+'"/></svg>'+
+    '<span style="margin:0">'+esc(p.t)+'</span><span>'+esc(p.s)+'</span></div>').join("")
+    ||'<div class="pal__i" style="color:var(--tx3)">Aucune commande</div>';
+  $("#palList")._list=list;
+}
+function openPal(){ $("#pal").hidden=false; $("#palIn").value=""; palSel=0; renderPal(); $("#palIn").focus(); }
+function closePal(){ $("#pal").hidden=true; }
+function runPal(i){ const l=$("#palList")._list||[]; if(l[i]){ closePal(); l[i].run(); } }
+
+function toggleRelay(){
+  state.relay=!state.relay; store.set("vigie.relay",state.relay);
+  $("#relayState").textContent=state.relay?"ON":"OFF";
+  $("#relayPill").hidden=!state.relay;
+  toast(state.relay?"warn":"ok","Relais CORS "+(state.relay?"activé":"désactivé"),
+    state.relay?"Les vérifications passent par un service tiers public — elles ne sont plus strictement locales."
+               :"Console strictement locale : les sites sans en-tête CORS sont marqués non vérifiables.");
+}
+function clearAll(){
+  state.runs=[]; state.queue=[]; store.del("vigie.runs"); store.del("vigie.gate");
+  renderQueue(); renderResults(); renderCtx(); renderHistory();
+  toast("ok","Cache vidé","Historique et résultats locaux effacés.");
+}
+function openGate(){ document.documentElement.classList.remove("gate-ok");
+  const c=$("#gateChk"); if(c){ c.checked=false; $("#gateOk").disabled=true; } }
+
+/* --- consentement -------------------------------------------------- */
+(function initGate(){
+  const c=$("#gateChk"), ok=$("#gateOk");
+  if(c) c.addEventListener("change",()=>{ ok.disabled=!c.checked; });
+  if(ok) ok.addEventListener("click",()=>{
+    store.set("vigie.gate",1);
+    document.documentElement.classList.add("gate-ok");
+    toast("ok","Consentement enregistré","Usage réservé à soi-même ou aux personnes ayant donné leur accord.");
+    const el=$("#fld_prenom")||$("#fields input"); if(el) el.focus();
+  });
+  const no=$("#gateNo");
+  if(no) no.addEventListener("click",()=>{
+    toast("warn","Accès refusé","Vous pouvez fermer cet onglet : la console reste verrouillée.");
+  });
+})();
+
+/* --- navigation rail ------------------------------------------------ */
+$$(".rail__b").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view)));
+$("#brandLink").addEventListener("click",e=>{ e.preventDefault(); setView("identity"); });
+$$("[data-goto]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.goto)));
+
+/* --- formulaire ------------------------------------------------------ */
+$("#form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const mode=state.view; if(!MODES[mode]) return;
+  const v=readFields();
+  const need=(MODES[mode].fields||[]).filter(f=>f.req);
+  for(const f of need){ if(!String(v[f.id]||"").trim()){
+    const el=$("#fld_"+f.id); if(el){ el.focus(); el.style.borderColor="rgba(255,77,106,.7)"; setTimeout(()=>el.style.borderColor="",1200); }
+    toast("warn","Champ requis",f.l+" est obligatoire pour ce module."); return; } }
+  await execute(mode,v);
+});
+$("#btnQueue").addEventListener("click",()=>{
+  const mode=state.view; if(!MODES[mode]) return;
+  const v=readFields();
+  const q=[v.prenom,v.nom,v.pseudo,v.numero,v.email,v.metier].filter(Boolean).join(" · ")||"(sans critère)";
+  state.queue.push({mode:mode,q:q,values:v});
+  renderQueue();
+  toast("ok","Ajouté à la file",q+" — "+state.queue.length+" en attente.");
+});
+$("#queue").addEventListener("click",e=>{
+  const rm=e.target.closest("[data-qi]");
+  if(rm){ state.queue.splice(+rm.dataset.qi,1); renderQueue(); return; }
+  if(e.target.closest("#btnRunQueue")) executeQueue();
+});
+
+/* --- résultats : interactions ----------------------------------------- */
+$("#rbody").addEventListener("click",e=>{
+  const col=e.target.closest("[data-collapse]");
+  if(col){ const g=col.closest(".grp"); g.classList.toggle("min");
+    col.textContent=g.classList.contains("min")?"afficher":"réduire"; return; }
+  const st=e.target.closest("[data-starter]");
+  if(st){
+    const k=st.dataset.starter;
+    if(k==="username"){ setView("username"); const el=$("#fld_pseudo"); if(el)el.value="jdupont"; execute("username",{pseudo:"jdupont",cat:"all"}); }
+    if(k==="phone"){ setView("phone"); const el=$("#fld_numero"); if(el)el.value="+33 6 12 34 56 78"; execute("phone",{numero:"+33 6 12 34 56 78",ville:"Lyon"}); }
+    if(k==="email"){ setView("email"); const el=$("#fld_email"); if(el)el.value="jean.dupont@gmail.com"; execute("email",{email:"jean.dupont@gmail.com",user:"jean.dupont"}); }
+    if(k==="identity"){ setView("identity");
+      const p=$("#fld_prenom"),n=$("#fld_nom"),v=$("#fld_ville");
+      if(p)p.value="Jean"; if(n)n.value="Dupont"; if(v)v.value="Lyon";
+      execute("identity",{prenom:"Jean",nom:"Dupont",ville:"Lyon",pseudo:"",pays:"France"}); }
+    return;
+  }
+  if(e.target.closest("[data-reset]")){
+    state.filter={st:"all",q:""}; $("#q").value="";
+    $$("#chips .chip").forEach(c=>c.classList.toggle("on",c.dataset.st==="all"));
+    renderResults();
+  }
+});
+$("#chips").addEventListener("click",e=>{
+  const c=e.target.closest(".chip"); if(!c) return;
+  $$("#chips .chip").forEach(x=>x.classList.remove("on")); c.classList.add("on");
+  state.filter.st=c.dataset.st; renderResults();
+});
+let qTimer=null;
+$("#q").addEventListener("input",e=>{
+  clearTimeout(qTimer);
+  qTimer=setTimeout(()=>{ state.filter.q=norm(e.target.value); renderResults(); },140);
+});
+$$("[data-export]").forEach(b=>b.addEventListener("click",()=>exportData(b.dataset.export)));
+
+/* --- sources & historique ---------------------------------------------- */
+$("#repoQ").addEventListener("input",e=>renderRepos(e.target.value));
+$("#histList").addEventListener("click",e=>{
+  const d=e.target.closest("[data-del]"); if(!d) return;
+  state.runs=state.runs.filter(r=>r.id!==d.dataset.del);
+  persist(); renderHistory(); renderResults(); renderCtx();
+  toast("ok","Recherche effacée","Entrée retirée de l historique local.");
+});
+$("#btnClear").addEventListener("click",clearAll);
+$("#btnClear2").addEventListener("click",clearAll);
+$("#btnRelay").addEventListener("click",toggleRelay);
+$("#btnGate").addEventListener("click",openGate);
+$$("[data-export]");
+
+/* --- palette ------------------------------------------------------------ */
+$("#btnPal").addEventListener("click",openPal);
+$("#pal").addEventListener("click",e=>{ if(e.target===$("#pal")) closePal(); });
+$("#palIn").addEventListener("input",()=>{ palSel=0; renderPal(); });
+$("#palList").addEventListener("click",e=>{ const i=e.target.closest("[data-pal]"); if(i) runPal(+i.dataset.pal); });
+$("#palIn").addEventListener("keydown",e=>{
+  const list=$("#palList")._list||[];
+  if(e.key==="ArrowDown"){ e.preventDefault(); palSel=Math.min(palSel+1,list.length-1); renderPal(); }
+  else if(e.key==="ArrowUp"){ e.preventDefault(); palSel=Math.max(palSel-1,0); renderPal(); }
+  else if(e.key==="Enter"){ e.preventDefault(); runPal(palSel); }
+});
+document.addEventListener("keydown",e=>{
+  if((e.metaKey||e.ctrlKey)&&String(e.key).toLowerCase()==="k"){ e.preventDefault();
+    $("#pal").hidden?openPal():closePal(); }
+  else if(e.key==="Escape"){ closePal(); }
+});
+
+/* --- état réseau --------------------------------------------------------- */
+function netState(){
+  const on=navigator.onLine!==false;
+  const p=$("#netPill");
+  p.className="pill "+(on?"pill--ok":"pill--warn");
+  $("#netTxt").textContent=on?"RÉSEAU : EN LIGNE":"RÉSEAU : HORS LIGNE";
+}
+window.addEventListener("online",netState);
+window.addEventListener("offline",netState);
+
+/* --- amorçage ------------------------------------------------------------- */
+(function boot(){
+  $("#relayState").textContent=state.relay?"ON":"OFF";
+  $("#relayPill").hidden=!state.relay;
+  netState();
+  setView("identity");
+  renderQueue();
+  renderRepos("");
+  renderHistory();
+  renderCtx();
+  if(!state.runs.length){
+    setTimeout(()=>toast("","Console prête","Choisissez un module à gauche, ou ouvrez la palette avec ⌘K."),700);
+  } else {
+    toast("ok",state.runs.length+" recherche(s) restaurée(s)","Résultats repris du cache local de ce navigateur.");
+  }
+})();
+</script>
+</body>
+</html>
